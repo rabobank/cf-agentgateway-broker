@@ -48,6 +48,36 @@ definitions while their instances exist. Keep `capsules.log_id` equal to broker
 `installation`; session/signing keys must remain stable across replicas/redeploys.
 Selected-identity capsules attribute selection, not proof of upstream auth.
 
+### Native MCP workload audience
+
+For CF workload service accounts using RFC 8707, set the single audience in
+`gateway.yml` (`mcp.caller_auth.audiences`) to the exact absolute URI allowed
+by the foundation's UAA resource policy, for example `['urn:cf:agentgateway:mcp']`.
+Keep `mcp.caller_auth.issuer` and `jwks.url` set to the workload issuer and signing
+keys. The app requests the binding's `credentials.audience` verbatim as `resource`
+when minting its JWT. Legacy audience strings are still accepted by the gateway
+but cannot be requested as RFC 8707 resource indicators on UAA. This setting is
+shared across the gateway's native MCP backend definitions; it does not change
+upstream OAuth scopes or team OAuth binding credentials.
+
+The broker snapshots caller trust when a **service instance is provisioned**.
+The binding response and the JWT policy on its managed route both use that
+snapshot. Changing only `mcp.caller_auth.audiences` does not update or immediately
+invalidate existing instances or bindings if their backend definitions and
+revisions remain compatible. A new binding to an old instance still advertises
+the old audience. Incrementing a referenced backend revision instead makes its
+old grants fail closed.
+
+For a staged migration, allow the URI in UAA first, then deploy the new caller
+audience. Keep the existing backend revisions during the overlap, or publish a
+new backend name and associated plan if the upstream auth contract must also
+change. Provision a **new service instance**, bind the assigned app, and reload
+its binding credentials. Verify the audience and read-only MCP access before
+unbinding and deleting the old instance. If reusing the old service instance
+name, recreate the instance with a new CF GUID and expect a cutover window. Keep
+the old issuance policy if other workloads still rely on it; removing that
+policy is separate from changing Agentgateway's configuration.
+
 The sections below document the **legacy environment contract**, retained for
 development compatibility. Do not combine it with consolidated configuration;
 `deploy` removes known retired operator variables before restarting migrated apps.

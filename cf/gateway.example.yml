@@ -35,7 +35,8 @@ mcp:
     # Trust the issuer of the incoming CF workload assertion, not automatically
     # the upstream token authority. Its audience must match federation trust.
     issuer: https://uaa.example.com/oauth/token
-    audiences: [cf-agentgateway-mcp]
+    # Match the resource permitted by the foundation's UAA policy.
+    audiences: ['urn:cf:agentgateway:mcp']
     jwks: {url: https://uaa.example.com/token_keys}
   backends:
     - name: development

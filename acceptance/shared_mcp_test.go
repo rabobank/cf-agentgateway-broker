@@ -31,11 +31,13 @@ import (
 
 const sharedIssuer = "https://acceptance.example/workload"
 const sharedSubject = "cf:service-account:acceptance:worker"
+const sharedAudience = "urn:cf:agentgateway:mcp"
 
 type sharedMCPFixture struct {
-	url, assertion string
-	mu             sync.Mutex
-	principals     map[string]int
+	url, assertion                           string
+	wrongAudience, wrongIssuer, wrongSubject string
+	mu                                       sync.Mutex
+	principals                               map[string]int
 }
 
 func startSharedMCPFixture(work string) *sharedMCPFixture {
@@ -44,12 +46,18 @@ func startSharedMCPFixture(work string) *sharedMCPFixture {
 	Expect(err).NotTo(HaveOccurred())
 	enc := base64.RawURLEncoding.EncodeToString
 	f := &sharedMCPFixture{principals: map[string]int{}}
-	claims := jsonString(map[string]any{"iss": sharedIssuer, "sub": sharedSubject, "aud": "exchange", "exp": time.Now().Add(20 * time.Minute).Unix()})
-	unsigned := enc([]byte(`{"alg":"RS256","kid":"test"}`)) + "." + enc([]byte(claims))
-	digest := sha256.Sum256([]byte(unsigned))
-	sig, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, digest[:])
-	Expect(err).NotTo(HaveOccurred())
-	f.assertion = unsigned + "." + enc(sig)
+	sign := func(issuer, subject, audience string) string {
+		claims := jsonString(map[string]any{"iss": issuer, "sub": subject, "aud": []string{audience}, "exp": time.Now().Add(20 * time.Minute).Unix()})
+		unsigned := enc([]byte(`{"alg":"RS256","kid":"test"}`)) + "." + enc([]byte(claims))
+		digest := sha256.Sum256([]byte(unsigned))
+		sig, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA256, digest[:])
+		Expect(err).NotTo(HaveOccurred())
+		return unsigned + "." + enc(sig)
+	}
+	f.assertion = sign(sharedIssuer, sharedSubject, sharedAudience)
+	f.wrongAudience = sign(sharedIssuer, sharedSubject, "cf-agentgateway-mcp")
+	f.wrongIssuer = sign(sharedIssuer+"-other", sharedSubject, sharedAudience)
+	f.wrongSubject = sign(sharedIssuer, sharedSubject+"-other", sharedAudience)
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/keys" {
@@ -146,7 +154,7 @@ func (f *sharedMCPFixture) gatewayConfig() map[string]any {
 			"host": f.url, "path": "/token", "grantType": "federatedClientCredentials", "subjectToken": map[string]string{"tokenType": "urn:ietf:params:oauth:token-type:jwt"}, "scopes": []string{"urn:fixture:tools"}, "clientAuth": map[string]any{"method": "clientSecretPost", "clientId": map[string]string{"fromInstanceParameter": fmt.Sprintf("client_%d", i+1)}},
 		}}}})
 	}
-	return map[string]any{"session_key": strings.Repeat("34", 32), "caller_auth": map[string]any{"issuer": sharedIssuer, "audiences": []string{"exchange"}, "jwks": map[string]string{"url": f.url + "/keys"}}, "backends": []any{map[string]any{"name": "shared", "revision": "v1", "mcp": map[string]any{"targets": targets}}}}
+	return map[string]any{"session_key": strings.Repeat("34", 32), "caller_auth": map[string]any{"issuer": sharedIssuer, "audiences": []string{sharedAudience}, "jwks": map[string]string{"url": f.url + "/keys"}}, "backends": []any{map[string]any{"name": "shared", "revision": "v1", "mcp": map[string]any{"targets": targets}}}}
 }
 
 func sharedMCPOffering(port int) map[string]any {
@@ -154,6 +162,10 @@ func sharedMCPOffering(port int) map[string]any {
 }
 
 func (e *environment) sharedCall(endpoint, session, method, tool string) (int, string, string) {
+	return sharedCallWithToken(endpoint, session, method, tool, e.sharedMCP.assertion)
+}
+
+func sharedCallWithToken(endpoint, session, method, tool, token string) (int, string, string) {
 	GinkgoHelper()
 	params := any(map[string]any{})
 	if method == "initialize" {
@@ -164,7 +176,7 @@ func (e *environment) sharedCall(endpoint, session, method, tool string) (int, s
 	}
 	request, err := http.NewRequest("POST", endpoint, strings.NewReader(jsonString(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})))
 	Expect(err).NotTo(HaveOccurred())
-	request.Header.Set("Authorization", "Bearer "+e.sharedMCP.assertion)
+	request.Header.Set("Authorization", "Bearer "+token)
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Accept", "application/json, text/event-stream")
 	request.Header.Set("MCP-Protocol-Version", "2025-03-26")
@@ -203,10 +215,18 @@ var _ = Describe("consolidated shared MCP lifecycle", func() {
 		bound := expectRequest(201, "PUT", path+"/service_bindings/first", bind, "", true)
 		var credentials struct {
 			Credentials struct {
-				URL string `json:"mcp_url"`
+				URL        string `json:"mcp_url"`
+				Audience   string `json:"audience"`
+				Issuer     string `json:"issuer"`
+				Subject    string `json:"subject"`
+				AuthMethod string `json:"auth_method"`
 			}
 		}
 		Expect(json.Unmarshal(bound.body, &credentials)).To(Succeed())
+		Expect(credentials.Credentials.Audience).To(Equal(sharedAudience))
+		Expect(credentials.Credentials.Issuer).To(Equal(sharedIssuer))
+		Expect(credentials.Credentials.Subject).To(Equal(sharedSubject))
+		Expect(credentials.Credentials.AuthMethod).To(Equal("native"))
 		endpoint := credentials.Credentials.URL
 		var session string
 		Eventually(func() int {
@@ -216,6 +236,11 @@ var _ = Describe("consolidated shared MCP lifecycle", func() {
 			}
 			return code
 		}).WithContext(ctx).WithTimeout(30 * time.Second).Should(Equal(200))
+		By("rejecting a correctly signed JWT with the old audience, wrong issuer, or wrong subject, even with a live session")
+		for i, token := range []string{e.sharedMCP.wrongAudience, e.sharedMCP.wrongIssuer, e.sharedMCP.wrongSubject} {
+			code, _, _ := sharedCallWithToken(endpoint, session, "tools/list", "", token)
+			Expect(code).To(BeElementOf(http.StatusUnauthorized, http.StatusForbidden), "invalid assertion case %d", i)
+		}
 		code, _, body := e.sharedCall(endpoint, session, "tools/list", "")
 		Expect(code).To(Equal(200), body)
 		tools := sharedToolNames(body)
