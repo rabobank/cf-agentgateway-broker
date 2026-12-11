@@ -5,6 +5,9 @@ client-credentials exchange, and selected-identity capsules, see
 [MCP federation](mcp-federation.md). The global-list behavior below applies to
 legacy entries without `plan_id`.
 
+See [inference tool capsules](inference-tool-capsules.md) for the opt-in POC that
+links model-proposed calls to shared MCP dispatch and outcomes.
+
 Operators configure `mcp_servers` once for the deployment. Every service instance
 can access every configured server; per-instance server selection is not part of
 the MVP. Each entry has `name`, HTTP(S) `url`, and optional static `headers`.

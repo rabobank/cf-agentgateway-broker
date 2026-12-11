@@ -159,6 +159,11 @@ func run(mode string) error {
 		if err := configureMCP(config.(map[string]any), os.Getenv("MCP_SERVERS"), os.Getenv("SESSION_KEY")); err != nil {
 			return err
 		}
+		if os.Getenv("CAPSULE_INFERENCE_TOOLS") == "true" {
+			if err := configureInferenceCapsules(config.(map[string]any)); err != nil {
+				return err
+			}
+		}
 		binary = "bin/agentgateway"
 		args = []string{"agentgateway", "-f", "config/runtime.json"}
 	default:

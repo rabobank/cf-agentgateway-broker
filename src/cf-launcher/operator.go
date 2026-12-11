@@ -29,6 +29,9 @@ func operatorGateway(raw []byte, port int) (map[string]any, error) {
 			c.LLM.Providers = []json.RawMessage{}
 		}
 		config["llm"] = map[string]any{"gateways": []string{"inference"}, "providers": c.LLM.Providers, "models": c.LLM.Models, "policies": map[string]any{"apiKey": map[string]any{"mode": "strict", "keys": []any{}}, "authorization": map[string]any{"rules": []string{`(request.method == "GET" && request.path == "/v1/models") || (request.method == "POST" && request.path == "/v1/chat/completions")`}}}}
+		if c.Capsules.InferenceTools {
+			config["llm"].(map[string]any)["policies"].(map[string]any)["extProc"] = mcpconfig.InferenceCapsulePolicy()
+		}
 	}
 	if len(c.ModelCatalog) > 0 {
 		config["config"].(map[string]any)["modelCatalog"] = []any{map[string]any{"inline": c.ModelCatalog}}

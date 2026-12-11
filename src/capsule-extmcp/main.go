@@ -13,6 +13,7 @@ import (
 	"github.com/action-state-group/checkpointed-local-log/go/checkpoint"
 	"github.com/action-state-group/checkpointed-local-log/go/witness"
 	api "github.com/agentgateway/agentgateway/api"
+	extproc "github.com/envoyproxy/go-control-plane/envoy/service/ext_proc/v3"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
 	"log"
@@ -63,11 +64,13 @@ func databaseURL() (string, error) {
 
 func run(ctx context.Context) error {
 	backendRevisions := map[string]string{}
+	inferenceTools := os.Getenv("CAPSULE_INFERENCE_TOOLS") == "true"
 	if raw := os.Getenv("AGENTGATEWAY_CONFIG"); raw != "" {
 		var cfg mcpconfig.GatewayOperator
 		if err := mcpconfig.DecodeOperator([]byte(raw), &cfg); err != nil {
 			return err
 		}
+		inferenceTools = cfg.Capsules.InferenceTools
 		for _, backend := range cfg.MCP.Backends {
 			backendRevisions[backend.Name] = backend.Revision
 		}
@@ -137,7 +140,12 @@ func run(ctx context.Context) error {
 	}
 	defer grpcListener.Close()
 	grpcServer := grpc.NewServer(grpc.MaxRecvMsgSize(8 << 20))
-	api.RegisterExtMcpServer(grpcServer, plugin.NewServer(store, producer))
+	server := plugin.NewServer(store, producer)
+	if inferenceTools {
+		server.EnableInferenceTools()
+		extproc.RegisterExternalProcessorServer(grpcServer, plugin.NewInferenceProcessor(server, logID))
+	}
+	api.RegisterExtMcpServer(grpcServer, server)
 	mux := http.NewServeMux()
 	mux.Handle("/authorize", plugin.AuthHandler(store))
 	mux.Handle("/authorize-binding", plugin.BindingAuthHandler(store))

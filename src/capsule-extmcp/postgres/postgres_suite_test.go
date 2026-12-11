@@ -195,6 +195,46 @@ var _ = Describe("Durable ledger", func() {
 			}
 		}
 	})
+	It("recovers an inference proposal and its signed dispatch link from the shared ledger", func(ctx SpecContext) {
+		producer, err := plugin.NewProducer(key)
+		Expect(err).NotTo(HaveOccurred())
+		identity := plugin.Identity{Installation: logID, Instance: "fixture"}
+		save := func(record plugin.Capsule, body json.RawMessage) plugin.Capsule {
+			GinkgoHelper()
+			sealed, err := producer.Seal(record, body)
+			Expect(err).NotTo(HaveOccurred())
+			record.ID, record.Bytes, record.Envelope = sealed.CapsuleID, sealed.Payload, sealed.Envelope
+			Expect(store.Save(ctx, record)).To(Succeed())
+			return record
+		}
+		proposal := save(plugin.Capsule{
+			ID: "proposal", Identity: identity, Phase: "observed", ObservedAt: time.Now().UTC(),
+			Inference: &plugin.InferenceTools{Model: "fixture", Calls: []plugin.ToolProposal{{ID: "call_echo", Name: "echo", ArgumentsDigest: fmt.Sprintf("%064x", 1)}}},
+		}, nil)
+		dispatch := save(plugin.Capsule{
+			ID: "dispatch", Identity: identity, Phase: "planned", ObservedAt: time.Now().UTC(), Tool: "echo", Backends: []string{"fixture"},
+			Proposal: &plugin.ProposalLink{CapsuleID: proposal.ID, CallID: "call_echo", Match: "exact"},
+		}, json.RawMessage(`{"name":"echo","arguments":{}}`))
+		modified := dispatch
+		modified.Proposal = &plugin.ProposalLink{CapsuleID: proposal.ID, CallID: "different", Match: "exact"}
+		Expect(store.Save(ctx, modified)).To(MatchError(artifact.ErrInvalid))
+
+		replica, err := postgres.Open(ctx, pool, logID, []ed25519.PublicKey{pub})
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(replica.Close)
+		for _, expected := range []plugin.Capsule{proposal, dispatch} {
+			recovered, err := replica.Get(ctx, expected.ID)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(recovered.Bytes).To(Equal(expected.Bytes))
+			Expect(recovered.Inference).To(Equal(expected.Inference))
+			Expect(recovered.Proposal).To(Equal(expected.Proposal))
+		}
+		entries, err := replica.ScanEntries(ctx, 0, 10)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(entries).To(HaveLen(2))
+		Expect(hex.EncodeToString(entries[0].Value)).To(Equal(proposal.ID))
+		Expect(hex.EncodeToString(entries[1].Value)).To(Equal(dispatch.ID))
+	})
 	It("authorizes only the live binding account and denies tombstoned instances and bindings", func() {
 		ctx := context.Background()
 		// Fixture for the gateway-owned store; the sidecar never creates this in production.
