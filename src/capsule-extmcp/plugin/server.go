@@ -20,13 +20,16 @@ import (
 
 type Server struct {
 	api.UnimplementedExtMcpServer
-	repo     Repository
-	producer Producer
+	repo           Repository
+	producer       Producer
+	inferenceTools bool
 }
 
 func NewServer(repo Repository, producer Producer) *Server {
 	return &Server{repo: repo, producer: producer}
 }
+
+func (s *Server) EnableInferenceTools() { s.inferenceTools = true }
 
 func (s *Server) CheckRequest(ctx context.Context, req *api.McpRequest) (*api.McpRequestResult, error) {
 	var token string
@@ -73,7 +76,8 @@ func (s *Server) CheckRequest(ctx context.Context, req *api.McpRequest) (*api.Mc
 		return response, nil
 	}
 	var params struct {
-		Name string `json:"name"`
+		Name      string          `json:"name"`
+		Arguments json.RawMessage `json:"arguments"`
 	}
 	if json.Unmarshal(req.McpRequest, &params) != nil || params.Name == "" || len(req.ServiceNames) != 1 {
 		return nil, status.Error(codes.InvalidArgument, "invalid tool call")
@@ -83,6 +87,9 @@ func (s *Server) CheckRequest(ctx context.Context, req *api.McpRequest) (*api.Mc
 		return nil, status.Error(codes.Internal, "cannot allocate call identity")
 	}
 	record := Capsule{ID: hex.EncodeToString(id), Identity: identity, Phase: "planned", Tool: params.Name, Backends: req.ServiceNames, ObservedAt: time.Now().UTC()}
+	if s.inferenceTools && identity.Binding == "" {
+		record.Proposal = s.proposalLink(ctx, req, identity, params.Name, params.Arguments)
+	}
 	if err = s.persist(ctx, &record, req.McpRequest); err != nil {
 		return nil, err
 	}

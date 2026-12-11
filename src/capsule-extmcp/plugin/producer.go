@@ -20,6 +20,24 @@ func NewProducer(key ed25519.PrivateKey) (*SignedProducer, error) {
 }
 
 func (p *SignedProducer) Seal(record Capsule, body json.RawMessage) (emit.Result, error) {
+	metadata, err := json.Marshal(struct {
+		Identity
+		Phase        string          `json:"phase"`
+		Tool         string          `json:"tool"`
+		Backends     []string        `json:"backends"`
+		BodyEncoding string          `json:"body_encoding,omitempty"`
+		Inference    *InferenceTools `json:"inference_tools_v1,omitempty"`
+		Proposal     *ProposalLink   `json:"tool_proposal_v1,omitempty"`
+	}{record.Identity, record.Phase, record.Tool, record.Backends, bodyEncoding(record), record.Inference, record.Proposal})
+	if err != nil {
+		return emit.Result{}, err
+	}
+	input := emit.Input{ActionID: record.ID, ActionType: emit.ActionTypeFYI, Operator: record.Identity.Installation, Developer: "cf-agentgateway-capsule@v1", Timestamp: record.ObservedAt, Provenance: emit.ProvenanceCollector, Extensions: []emit.Extension{{Name: "gateway", Value: metadata}}}
+	sealed := emit.SealInput{Capsule: input, Identity: p.identity, Runtime: "agentgateway"}
+	if record.Inference != nil {
+		// A model proposal is an observation; it does not assert a tool effect.
+		return emit.Seal(sealed)
+	}
 	// Validate before decoding can collapse duplicate names or replace invalid Unicode.
 	if !jsontext.Value(body).IsValid() {
 		return emit.Result{}, errors.New("MCP body must be valid JSON with unique object names and valid Unicode")
@@ -39,22 +57,10 @@ func (p *SignedProducer) Seal(record Capsule, body json.RawMessage) (emit.Result
 	if err != nil {
 		return emit.Result{}, err
 	}
-	metadata, err := json.Marshal(struct {
-		Identity
-		Phase        string   `json:"phase"`
-		Tool         string   `json:"tool"`
-		Backends     []string `json:"backends"`
-		BodyEncoding string   `json:"body_encoding"`
-	}{record.Identity, record.Phase, record.Tool, record.Backends, "mcp-json/canonicalize-for-digest/v1"})
-	if err != nil {
-		return emit.Result{}, err
-	}
-	input := emit.Input{ActionID: record.ID, ActionType: emit.ActionTypeFYI, Operator: record.Identity.Installation, Developer: "cf-agentgateway-capsule@v1", Timestamp: record.ObservedAt, Provenance: emit.ProvenanceCollector, Extensions: []emit.Extension{{Name: "gateway", Value: metadata}}}
-	input.Effect = &emit.Effect{Type: "mcp.tools.call", Status: emit.EffectStatus(record.Phase), IrreversibilityClass: emit.IrreversibilityTwoWay}
+	sealed.Capsule.Effect = &emit.Effect{Type: "mcp.tools.call", Status: emit.EffectStatus(record.Phase), IrreversibilityClass: emit.IrreversibilityTwoWay}
 	if record.Phase != "planned" {
-		input.Effect.EffectAttestation = emit.AttestationRuntimeClaimed
+		sealed.Capsule.Effect.EffectAttestation = emit.AttestationRuntimeClaimed
 	}
-	sealed := emit.SealInput{Capsule: input, Identity: p.identity, Runtime: "agentgateway"}
 	digest, err := emit.DigestJSON(json.RawMessage(encodedBody))
 	if err != nil {
 		return emit.Result{}, err
@@ -69,4 +75,11 @@ func (p *SignedProducer) Seal(record Capsule, body json.RawMessage) (emit.Result
 		sealed.Capsule.Chain = &emit.Chain{ParentCapsuleID: record.Parent, Relation: emit.ChainConfirms}
 	}
 	return emit.Seal(sealed)
+}
+
+func bodyEncoding(record Capsule) string {
+	if record.Inference != nil {
+		return "tool-arguments/json-preserve-numbers/v1"
+	}
+	return "mcp-json/canonicalize-for-digest/v1"
 }

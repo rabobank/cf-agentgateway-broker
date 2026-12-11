@@ -48,6 +48,10 @@ definitions while their instances exist. Keep `capsules.log_id` equal to broker
 `installation`; session/signing keys must remain stable across replicas/redeploys.
 Selected-identity capsules attribute selection, not proof of upstream auth.
 
+`capsules.inference_tools` optionally enables the non-streaming tool proposal
+POC. See [inference tool capsules](../docs/inference-tool-capsules.md) for the
+client handoff and the shared-MCP development setup.
+
 ### Native MCP workload audience
 
 For CF workload service accounts using RFC 8707, set the single audience in

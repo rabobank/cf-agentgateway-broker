@@ -28,6 +28,22 @@ func configureMCP(config map[string]any, raw, sessionKey string) error {
 	return nil
 }
 
+func configureInferenceCapsules(config map[string]any) error {
+	if mcp, ok := config["mcp"].(map[string]any); ok {
+		targets := mcp["targets"].([]any)
+		if len(targets) != 1 {
+			return errors.New("inference tool capsule POC requires exactly one shared MCP target for dispatch correlation")
+		}
+		processor := mcp["policies"].(map[string]any)["mcpGuardrails"].(map[string]any)["processors"].([]any)[0].(map[string]any)
+		processor["requestHeaders"] = map[string]any{"allowed": []string{"authorization", mcpconfig.ToolProposalHeader}}
+		modifier := targets[0].(map[string]any)["policies"].(map[string]any)["requestHeaderModifier"].(map[string]any)
+		remove, _ := modifier["remove"].([]string)
+		modifier["remove"] = append(remove, mcpconfig.ToolProposalHeader)
+	}
+	config["llm"].(map[string]any)["policies"].(map[string]any)["extProc"] = mcpconfig.InferenceCapsulePolicy()
+	return nil
+}
+
 // The MVP exposes this single operator-owned list to every service instance.
 // Upstream authentication may be specified using static HTTP header values.
 type mcpServer = mcpconfig.Backend
