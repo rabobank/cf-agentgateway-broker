@@ -84,8 +84,13 @@ func TestOperatorBrokerPreservesConsumerTrustAndRejectsLegacyFields(t *testing.T
 	if !strings.Contains(string(data), `"trusted_ca":"PEM"`) {
 		t.Fatal("offering trust lost")
 	}
-	if got, ok := config["usage_ui"].(json.RawMessage); !ok || !strings.Contains(string(got), `"redirect_url":"https://broker.test/usage/callback"`) {
+	if got, ok := config["dashboard"].(map[string]json.RawMessage); !ok || string(got["llm"]) != `{"usage":true}` || string(got["redirect_url"]) != `"https://broker.test/usage/callback"` {
 		t.Fatal("usage UI configuration was not forwarded")
+	}
+	newFormat := strings.Replace(raw, `"usage_ui":{`, `"dashboard":{"llm":{"usage":false,"evidence":true},`, 1)
+	config, err = operatorBroker([]byte(newFormat), 8123)
+	if got, ok := config["dashboard"].(json.RawMessage); err != nil || !ok || !strings.Contains(string(got), `"llm":{"usage":false,"evidence":true}`) {
+		t.Fatalf("independent dashboard switches were not forwarded: %v", err)
 	}
 	if _, err := operatorBroker([]byte(strings.Replace(raw, `"installation":"lab"`, `"installation":"lab","unknown":"secret"`, 1)), 8123); err == nil {
 		t.Fatal("unknown operator fields accepted")

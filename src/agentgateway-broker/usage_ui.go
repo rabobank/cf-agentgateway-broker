@@ -34,17 +34,16 @@ const (
 	usageLogoutPath    = "/usage/logout"
 	usageCSVPath       = "/usage/export.csv"
 	usageCSSPath       = "/usage/assets/usage.css"
-	usageJSPath        = "/usage/assets/usage.js"
+	evidencePath       = "/evidence"
 	usageFlowCookie    = "__Host-agw-usage-flow"
 	usageSessionCookie = "__Host-agw-usage-session"
 )
 
-//go:embed usageui/index.html usageui/usage.css usageui/usage.js
+//go:embed usageui/*.html usageui/usage.css
 var usageAssets embed.FS
 
-var usagePageTemplate = template.Must(template.ParseFS(usageAssets, "usageui/index.html"))
+var usagePageTemplate = template.Must(template.ParseFS(usageAssets, "usageui/index.html", "usageui/nav.html"))
 var usageStylesheet = mustReadUsageAsset("usageui/usage.css")
-var usageScript = mustReadUsageAsset("usageui/usage.js")
 
 func mustReadUsageAsset(name string) []byte {
 	data, err := usageAssets.ReadFile(name)
@@ -55,13 +54,20 @@ func mustReadUsageAsset(name string) []byte {
 }
 
 type usageUIConfig struct {
-	UAAURL       string `json:"uaa_url"`
-	CFAPIURL     string `json:"cf_api_url"`
-	ClientID     string `json:"client_id"`
-	ClientSecret string `json:"client_secret"`
-	RedirectURL  string `json:"redirect_url"`
-	SessionKey   string `json:"session_key"`
-	TrustedCA    string `json:"trusted_ca,omitempty"`
+	UAAURL       string             `json:"uaa_url"`
+	CFAPIURL     string             `json:"cf_api_url"`
+	ClientID     string             `json:"client_id"`
+	ClientSecret string             `json:"client_secret"`
+	RedirectURL  string             `json:"redirect_url"`
+	SessionKey   string             `json:"session_key"`
+	TrustedCA    string             `json:"trusted_ca,omitempty"`
+	LLM          llmDashboardConfig `json:"llm,omitempty"`
+}
+
+type llmDashboardConfig struct {
+	Usage               bool `json:"usage,omitempty"`
+	Evidence            bool `json:"evidence,omitempty"`
+	InteractiveEvidence bool `json:"interactive_evidence,omitempty"`
 }
 
 func (c usageUIConfig) publicTransport(transport *http.Transport) (*http.Transport, error) {
@@ -75,11 +81,11 @@ func (c usageUIConfig) publicTransport(transport *http.Transport) (*http.Transpo
 			var err error
 			roots, err = x509.SystemCertPool()
 			if err != nil {
-				return nil, fmt.Errorf("load system trust for usage_ui: %w", err)
+				return nil, fmt.Errorf("load system trust for dashboard: %w", err)
 			}
 		}
 		if !roots.AppendCertsFromPEM([]byte(c.TrustedCA)) {
-			return nil, errors.New("usage_ui.trusted_ca contains no PEM certificates")
+			return nil, errors.New("dashboard.trusted_ca contains no PEM certificates")
 		}
 		public.TLSClientConfig.RootCAs = roots
 	}
@@ -87,11 +93,12 @@ func (c usageUIConfig) publicTransport(transport *http.Transport) (*http.Transpo
 }
 
 type usageUI struct {
-	cfg    usageUIConfig
-	client *http.Client
-	cfAPI  *url.URL
-	seal   cipher.AEAD
-	csrf   *http.CrossOriginProtection
+	cfg           usageUIConfig
+	client        *http.Client
+	cfAPI         *url.URL
+	seal          cipher.AEAD
+	csrf          *http.CrossOriginProtection
+	viewerRuntime []byte
 }
 
 func newUsageUI(cfg usageUIConfig, client *http.Client) (*usageUI, error) {
@@ -102,15 +109,15 @@ func newUsageUI(cfg usageUIConfig, client *http.Client) (*usageUI, error) {
 		u, err := url.Parse(field.value)
 		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawPath != "" ||
 			(field.path != "" && u.Path != field.path) || (field.path == "" && u.Path != "" && u.Path != "/") {
-			return nil, fmt.Errorf("usage_ui.%s requires an HTTPS URL with path %q and no credentials, query or fragment", field.name, field.path)
+			return nil, fmt.Errorf("dashboard.%s requires an HTTPS URL with path %q and no credentials, query or fragment", field.name, field.path)
 		}
 	}
 	if strings.TrimSpace(cfg.ClientID) == "" || cfg.ClientSecret == "" {
-		return nil, errors.New("usage_ui requires a UAA client_id and client_secret")
+		return nil, errors.New("dashboard requires a UAA client_id and client_secret")
 	}
 	key, err := hex.DecodeString(cfg.SessionKey)
 	if err != nil || len(key) != 32 {
-		return nil, errors.New("usage_ui.session_key must be a 32-byte hexadecimal key")
+		return nil, errors.New("dashboard.session_key must be a 32-byte hexadecimal key")
 	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
@@ -121,7 +128,17 @@ func newUsageUI(cfg usageUIConfig, client *http.Client) (*usageUI, error) {
 		return nil, err
 	}
 	cfAPI, _ := url.Parse(cfg.CFAPIURL)
-	return &usageUI{cfg: cfg, client: client, cfAPI: cfAPI, seal: seal, csrf: http.NewCrossOriginProtection()}, nil
+	u := &usageUI{cfg: cfg, client: client, cfAPI: cfAPI, seal: seal, csrf: http.NewCrossOriginProtection()}
+	if cfg.LLM.InteractiveEvidence {
+		if !cfg.LLM.Evidence {
+			return nil, errors.New("dashboard.llm.interactive_evidence requires dashboard.llm.evidence")
+		}
+		u.viewerRuntime, err = loadEvidenceRuntime()
+		if err != nil {
+			return nil, fmt.Errorf("load interactive evidence viewer: %w", err)
+		}
+	}
+	return u, nil
 }
 
 type usageCookie struct {
@@ -259,29 +276,29 @@ func (u *usageUI) fetch(req *http.Request, out any) error {
 
 func (b *Broker) serveUsageUI(w http.ResponseWriter, r *http.Request) bool {
 	path := r.URL.Path
-	if path == usageCSSPath || path == usageJSPath {
+	if path == usageCSVPath && !b.usageUI.cfg.LLM.Usage {
+		http.NotFound(w, r)
+		return true
+	}
+	if path == usageCSSPath {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
 			http.Error(w, "Method not allowed.", http.StatusMethodNotAllowed)
 			return true
 		}
-		contentType, name, data := "text/css; charset=utf-8", "usage.css", usageStylesheet
-		if path == usageJSPath {
-			contentType, name, data = "text/javascript; charset=utf-8", "usage.js", usageScript
-		}
-		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("Content-Type", "text/css; charset=utf-8")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Cache-Control", "no-cache")
-		http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(data))
+		http.ServeContent(w, r, "usage.css", time.Time{}, bytes.NewReader(usageStylesheet))
 		return true
 	}
-	if path != "/" && path != usageLoginPath && path != usageCallbackPath && path != usageLogoutPath && path != usageCSVPath {
+	if path != "/" && path != usageLoginPath && path != usageCallbackPath && path != usageLogoutPath && path != usageCSVPath && (path != evidencePath || !b.usageUI.cfg.LLM.Evidence) {
 		return false
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
 	method := http.MethodGet
 	if path == usageLogoutPath {
 		method = http.MethodPost
@@ -297,6 +314,14 @@ func (b *Broker) serveUsageUI(w http.ResponseWriter, r *http.Request) bool {
 		u.login(w)
 	case usageCallbackPath:
 		u.callback(w, r)
+	case evidencePath:
+		b.evidenceDashboard(w, r)
+	case "/":
+		if !u.cfg.LLM.Usage {
+			usageRedirect(w, evidencePath)
+			break
+		}
+		b.usageDashboard(w, r)
 	case usageLogoutPath:
 		if u.csrf.Check(r) != nil {
 			http.Error(w, "Forbidden.", http.StatusForbidden)
@@ -472,13 +497,14 @@ func (b *Broker) instanceUsage(ctx context.Context, visible map[string]usageCFIn
 
 func (b *Broker) usageDashboard(w http.ResponseWriter, r *http.Request) {
 	export := r.URL.Path == usageCSVPath
+	evidence := b.usageUI.cfg.LLM.Evidence
 	session, ok := b.usageUI.readCookie(r, usageSessionCookie)
 	if !ok || session.Token == "" {
 		if export {
 			http.Error(w, "Sign in to download usage.", http.StatusUnauthorized)
 			return
 		}
-		renderUsage(w, http.StatusOK, usagePage{})
+		renderUsage(w, http.StatusOK, usagePage{UsageAI: true, Evidence: evidence})
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
@@ -488,15 +514,15 @@ func (b *Broker) usageDashboard(w http.ResponseWriter, r *http.Request) {
 		var response *apiError
 		if errors.As(err, &response) && (response.status == http.StatusUnauthorized || response.status == http.StatusForbidden) {
 			http.SetCookie(w, usageBrowserCookie(usageSessionCookie, "", -1))
-			renderUsage(w, http.StatusForbidden, usagePage{Message: "Cloud Foundry denied access. Sign in again or contact your operator if this continues."})
+			renderUsage(w, http.StatusForbidden, usagePage{UsageAI: true, Evidence: evidence, Message: "Cloud Foundry denied access. Sign in again or contact your operator if this continues."})
 			return
 		}
-		renderUsage(w, http.StatusBadGateway, usagePage{SignedIn: true, Message: "Could not load your service instances from Cloud Foundry.", Retry: "/?" + r.URL.Query().Encode()})
+		renderUsage(w, http.StatusBadGateway, usagePage{SignedIn: true, UsageAI: true, Evidence: evidence, Message: "Could not load your service instances from Cloud Foundry.", Retry: "/?" + r.URL.Query().Encode()})
 		return
 	}
 	rows, err := b.instanceUsage(ctx, visible)
 	if err != nil {
-		renderUsage(w, http.StatusBadGateway, usagePage{SignedIn: true, Message: "Could not load gateway usage.", Retry: "/?" + r.URL.Query().Encode()})
+		renderUsage(w, http.StatusBadGateway, usagePage{SignedIn: true, UsageAI: true, Evidence: evidence, Message: "Could not load gateway usage.", Retry: "/?" + r.URL.Query().Encode()})
 		return
 	}
 	if export {
@@ -506,14 +532,17 @@ func (b *Broker) usageDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	table := newUsageTable(rows, r.URL.Query())
 	table.paginate(r.URL.Query().Get("page"))
-	renderUsage(w, http.StatusOK, usagePage{SignedIn: true, Table: table})
+	renderUsage(w, http.StatusOK, usagePage{SignedIn: true, UsageAI: true, Evidence: evidence, Table: table})
 }
 
 type usagePage struct {
-	SignedIn bool
-	Message  string
-	Retry    string
-	Table    usageTable
+	SignedIn   bool
+	UsageAI    bool
+	Evidence   bool
+	OnEvidence bool
+	Message    string
+	Retry      string
+	Table      usageTable
 }
 
 type usageColumn struct {

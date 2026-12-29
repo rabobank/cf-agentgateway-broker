@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+vendor_dir=.cache/capsule-viewer/v0.44.0
+# Use a temporary lock for the scoped sync, just as usage-css does.
+lock=$(mktemp)
+trap 'rm -f "$lock"' EXIT
+cp vendir.lock.yml "$lock"
+vendir sync --locked --lock-file "$lock" \
+  --directory "$vendor_dir/runtime" --directory "$vendor_dir/notice" \
+  --directory "$vendor_dir/third-party" --directory "$vendor_dir/license" >/dev/null
+
+out=cf/dist/broker/bin/evidence-viewer
+mkdir -p "$out"
+install -m 0644 "$vendor_dir"/{runtime/evidence-graph.iife.js,license/LICENSE,notice/NOTICE,third-party/THIRD_PARTY_NOTICES.md} "$out/"

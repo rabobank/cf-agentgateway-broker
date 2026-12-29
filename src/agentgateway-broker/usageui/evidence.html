@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gateway evidence</title>
+  <link rel="stylesheet" href="/usage/assets/usage.css">
+</head>
+<body class="min-h-dvh bg-slate-50 font-sans text-slate-900">
+<main class="mx-auto max-w-7xl px-4 py-8 sm:px-8">
+  {{template "dashboard-nav" .}}
+  <h1 class="text-3xl font-semibold tracking-tight">Tool activity</h1>
+  <p class="mt-2 text-slate-600">Review what a model suggested, what an agent requested, and what a tool reported back.</p>
+  {{if .Message}}<p role="alert" class="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 text-red-900">{{.Message}}</p>{{end}}
+  {{if not .SignedIn}}
+  <p class="mt-4 mb-5 text-slate-600">Sign in with Cloud Foundry to browse signed gateway records.</p>
+  <a class="action-primary" href="/usage/login">Sign in with Cloud Foundry</a>
+  {{else if not .Message}}
+  {{if .Review}}
+  {{template "share" .}}
+  {{else}}
+  {{if .Instances}}
+  <form method="get" action="/evidence" class="review-filters">
+    <label>Organization / space / service instance
+    <select id="instance" name="instance" required class="evidence-select">
+      <option value="">Choose an instance</option>
+      {{range .Instances}}<option value="{{.ID}}"{{if eq .ID $.Selected}} selected{{end}}>{{.Name}}</option>{{end}}
+    </select></label>
+    <label>Event type<select class="evidence-select" name="phase">
+      <option value="">All events</option>
+      <option value="observed" {{if eq .Phase "observed"}}selected{{end}}>Model proposal</option>
+      <option value="planned" {{if eq .Phase "planned"}}selected{{end}}>Tool request</option>
+      <option value="confirmed" {{if eq .Phase "confirmed"}}selected{{end}}>Reported success</option>
+      <option value="failed" {{if eq .Phase "failed"}}selected{{end}}>Reported error</option>
+    </select></label>
+    <label>Tool name<input type="search" class="evidence-select" name="tool" maxlength="128" value="{{.Tool}}" placeholder="All tools"></label>
+    <button class="action-primary">Review activity</button>
+  </form>
+  {{else}}<p class="mt-4 text-slate-600">No accessible managed service instances.</p>{{end}}
+  {{if .Selected}}
+  <div class="review-bar"><h2 class="text-xl font-semibold">{{.InstanceName}}</h2>{{if .Items}}<a class="action-secondary" href="{{.Download}}">Save page snapshot</a>{{end}}</div>
+  <p class="text-sm text-slate-600">Events on this page · newest first · UTC</p>
+  <dl class="review-counts">
+    <div><dt>Model proposals</dt><dd>{{.Proposals}}</dd></div>
+    <div><dt>Tool requests</dt><dd>{{.Attempts}}</dd></div>
+    <div><dt>Reported successes</dt><dd>{{.Successes}}</dd></div>
+    <div><dt>Reported errors</dt><dd>{{.Failures}}</dd></div>
+  </dl>
+  <details class="review-note"><summary>What was verified? How are sensitive fields protected?</summary>
+    <p>The gateway checked the producer signature on each record. This confirms the signed content, not whether every action was recorded or whether the tool changed an external system. This page does not check log inclusion.</p>
+    <p>Prompts, argument values and results are not stored here. A digest can be compared with a separately held original; it cannot be decrypted. Streaming model responses are not captured.</p>
+    <p>Choose <strong>Share redacted extract</strong> on one event to preview the fields an investigator will receive. The page snapshot and original record download are not redacted.</p>
+  </details>
+  {{template "evidence-records" .}}
+  {{if .Next}}<a class="action-secondary" rel="next" href="{{.Next}}">Older records</a>{{end}}
+  {{else}}<p class="review-note">Select a service instance to see its signed activity. You can also start from <strong>View evidence</strong> on a usage row.</p>{{end}}
+  {{end}}
+  {{end}}
+</main>
+</body>
+</html>
+
+{{define "share"}}
+<a class="evidence-link mt-4" href="/evidence?instance={{.Selected}}">← Back to {{.InstanceName}}</a>
+{{if not .Preview}}
+<section class="evidence-card mt-4">
+  <h2 class="text-xl font-semibold">Prepare an investigator extract</h2>
+  <p class="mt-2">Select only the fields the recipient needs. Event type is always included. These choices apply only to the signed JSON extract. Original HTML reports and page snapshots are not redacted.</p>
+  <form method="get" action="/evidence">
+    <input type="hidden" name="instance" value="{{.Selected}}"><input type="hidden" name="share" value="{{.Review.ID}}">
+    <fieldset class="share-fields"><legend>Optional fields</legend>
+      <label><input type="checkbox" name="include" value="time" {{if .Includes "time"}}checked{{end}}> Event time · {{.Review.ObservedAt.UTC.Format "02 Jan 2006, 15:04:05 UTC"}}</label>
+      {{if or .Review.Tool .Review.Calls}}<label><input type="checkbox" name="include" value="tools" {{if .Includes "tools"}}checked{{end}}> Tool names · {{.Review.Tool}}{{range .Review.Calls}}{{.Name}} {{end}}</label>{{end}}
+      {{if .Review.Model}}<label><input type="checkbox" name="include" value="model" {{if .Includes "model"}}checked{{end}}> Model · {{.Review.Model}}</label>{{end}}
+      {{if .Review.Backends}}<label><input type="checkbox" name="include" value="backends" {{if .Includes "backends"}}checked{{end}}> Target names · {{range .Review.Backends}}{{.}} {{end}}</label>{{end}}
+      {{if .Review.Match}}<label><input type="checkbox" name="include" value="match" {{if .Includes "match"}}checked{{end}}> Proposal comparison · {{.Review.Match}}</label>{{end}}
+      <label><input type="checkbox" name="include" value="source" {{if .Includes "source"}}checked{{end}}> Original capsule ID · allows correlation with other reports</label>
+    </fieldset>
+    <button class="action-secondary" name="preview" value="1">Preview selected fields</button>
+  </form>
+</section>
+{{else}}
+<section class="evidence-card mt-4">
+  <h2 class="text-xl font-semibold">What the recipient will see</h2>
+  <dl class="share-preview">
+    <dt>Event type</dt><dd>{{.Preview.Phase}}</dd>
+    {{if .Preview.ObservedAt}}<dt>Event time</dt><dd>{{.Preview.ObservedAt}}</dd>{{end}}
+    {{if .Preview.Tools}}<dt>Tools</dt><dd>{{range .Preview.Tools}}{{.}} {{end}}</dd>{{end}}
+    {{if .Preview.Model}}<dt>Model</dt><dd>{{.Preview.Model}}</dd>{{end}}
+    {{if .Preview.Backends}}<dt>Targets</dt><dd>{{range .Preview.Backends}}{{.}} {{end}}</dd>{{end}}
+    {{if .Preview.Match}}<dt>Comparison</dt><dd>{{.Preview.Match}}</dd>{{end}}
+    {{if .Preview.Source}}<dt>Source ID</dt><dd>{{.Preview.Source}}</dd>{{end}}
+  </dl>
+  <p class="mb-4 text-sm text-slate-600">The JSON file also includes a new record ID, issuance time, format and signer metadata, signature and public key. It omits the original capsule, tenant and binding IDs, argument digests and linked events. Verify the signer against a separately trusted key.</p>
+  <form method="get" action="/evidence" class="event-actions" autocomplete="off">
+    <input type="hidden" name="instance" value="{{.Selected}}"><input type="hidden" name="share" value="{{.Review.ID}}">
+    {{range .Fields}}<input type="hidden" name="include" value="{{.}}">{{end}}
+    <button class="action-secondary">Edit selected fields</button>
+    <button class="action-primary" name="download" value="redacted">Download this signed extract · JSON</button>
+  </form>
+</section>
+{{end}}
+{{end}}

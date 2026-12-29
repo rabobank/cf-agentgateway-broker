@@ -126,6 +126,15 @@ func TestUsageDashboard(t *testing.T) {
 			_, _ = w.Write([]byte(`{"budgets":[
 				{"apiKeyName":"cf-allowed","name":"instance-spend","limit":{"unit":"USD","amount":"10"},"usage":{"used":"1.23","remaining":"8.77"},"window":{"end":4102444800000}},
 				{"apiKeyName":"cf-hidden","name":"instance-spend","limit":{"unit":"USD","amount":"20"},"usage":{"used":"987654.321"}}]}`))
+		case "/internal/evidence":
+			if r.URL.Query().Get("instance") != "allowed" || r.URL.Query().Get("space") != "space-a" || r.Header.Get("Authorization") != "" {
+				t.Error("evidence management request did not use the authorized scope")
+			}
+			if r.URL.Query().Get("view") == "preview" {
+				write(w, 200, map[string]any{"id": strings.Repeat("a", 64), "phase": "observed", "model": "private-model", "calls": []any{map[string]string{"Name": "echo", "ArgumentsDigest": "hidden-digest"}}})
+				return
+			}
+			_, _ = w.Write([]byte(`{"items":[{"id":"fixture-capsule","observed_at":"2026-01-02T03:04:05Z","phase":"observed","model":"fixture","calls_total":2,"calls":[{"ID":"call_echo","Name":"echo"}]}],"next":"fixture-cursor"}`))
 		default:
 			w.WriteHeader(404)
 		}
@@ -134,7 +143,7 @@ func TestUsageDashboard(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	cfg := usageUIConfig{UAAURL: server.URL, CFAPIURL: server.URL, ClientID: "usage", ClientSecret: "client+secret", RedirectURL: "https://broker.example/usage/callback", SessionKey: strings.Repeat("12", 32)}
+	cfg := usageUIConfig{UAAURL: server.URL, CFAPIURL: server.URL, ClientID: "usage", ClientSecret: "client+secret", RedirectURL: "https://broker.example/usage/callback", SessionKey: strings.Repeat("12", 32), LLM: llmDashboardConfig{Usage: true, Evidence: true}}
 	u, err := newUsageUI(cfg, server.Client())
 	if err != nil {
 		t.Fatal(err)
@@ -162,8 +171,8 @@ func TestUsageDashboard(t *testing.T) {
 	if w := request(b, "HEAD", usageCSSPath, nil); w.Code != 200 || w.Header().Get("Content-Length") == "" || w.Body.Len() != 0 {
 		t.Fatalf("invalid stylesheet HEAD response: %d", w.Code)
 	}
-	if w := request(b, "GET", usageJSPath, nil); w.Code != 200 || w.Header().Get("Content-Type") != "text/javascript; charset=utf-8" || !strings.Contains(w.Body.String(), "data-window-end") {
-		t.Fatalf("embedded countdown script unavailable: %d", w.Code)
+	if w := request(b, "GET", evidencePath+"?instance=allowed", nil); w.Code != 200 || !strings.Contains(w.Body.String(), "Sign in with Cloud Foundry") || strings.Contains(w.Body.String(), "fixture-capsule") {
+		t.Fatalf("unauthenticated evidence response: %d %s", w.Code, w.Body)
 	}
 	if w := request(b, "GET", usageCSVPath, nil); w.Code != 401 {
 		t.Fatalf("CSV downloaded without login: %d", w.Code)
@@ -217,8 +226,8 @@ func TestUsageDashboard(t *testing.T) {
 		t.Fatalf("dashboard did not finish loading: %d %s", w.Code, w.Body)
 	}
 	for _, expected := range []string{"&lt;script&gt;allowed&lt;/script&gt;", `<td class="numeric">`, "1.23", "8.77", "Pending instance", "Budget status not available yet", "Lab Org", "Demo Space",
-		`role="tooltip" popover="manual">Instance GUID: allowed`, `role="tooltip" popover="manual">Organization GUID: org-a`, `role="tooltip" popover="manual">Space GUID: space-a`,
-		`<time datetime="2100-01-01T00:00:00Z" data-window-end>`, `role="tooltip" popover="manual">01 Jan 2100, 00:00:00 UTC`,
+		`<small>Instance GUID: allowed`, `<small>Organization GUID: org-a`, `<small>Space GUID: space-a`,
+		`<time datetime="2100-01-01T00:00:00Z">`, `<small>01 Jan 2100, 00:00:00 UTC`, `href="/evidence?instance=allowed"`,
 		`name="filter_org"`, `name="filter_percent"`, `<progress class="low" value="12.300000"`, "Showing 1–2 of 2 instances", `aria-label="Scrollable usage table"`} {
 		if !strings.Contains(w.Body.String(), expected) {
 			t.Errorf("dashboard missing %q", expected)
@@ -237,6 +246,46 @@ func TestUsageDashboard(t *testing.T) {
 	}
 	if len(records[0]) != 11 || strings.Join(records[0][8:], ",") != "Instance GUID,Organization GUID,Space GUID" || strings.Join(records[1][8:], ",") != "allowed,org-a,space-a" {
 		t.Fatalf("CSV missing the instance, organization, or space GUID: %v", records)
+	}
+	if w := request(&replica, "GET", evidencePath+"?instance=hidden", session); w.Code != 404 || strings.Contains(w.Body.String(), "fixture-capsule") {
+		t.Fatalf("inaccessible evidence response: %d %s", w.Code, w.Body)
+	}
+	if w := request(&replica, "GET", evidencePath+"?instance=allowed&space=forged", session); w.Code != 200 || !strings.Contains(w.Body.String(), "1 of 2 tool calls listed") || !strings.Contains(w.Body.String(), "fixture-cursor") || strings.Contains(w.Body.String(), "<script>") {
+		t.Fatalf("authorized evidence response: %d %s", w.Code, w.Body)
+	}
+	if w := request(&replica, "GET", evidencePath+"?instance=allowed&download=html", session); w.Code != 200 || w.Header().Get("Content-Disposition") != `attachment; filename="gateway-evidence.html"` || !strings.Contains(w.Body.String(), "fixture-capsule") || strings.Contains(w.Body.String(), `href="/usage/assets/`) {
+		t.Fatalf("offline evidence response: %d %s", w.Code, w.Body)
+	}
+	share := evidencePath + "?instance=allowed&share=" + strings.Repeat("a", 64) + "&include=tools&preview=1"
+	w = request(&replica, "GET", share, session)
+	_, preview, found := strings.Cut(w.Body.String(), "What the recipient will see")
+	if w.Code != 200 || !found || !strings.Contains(preview, "echo") || strings.Contains(preview, "private-model") || strings.Contains(preview, "hidden-digest") {
+		t.Fatalf("bad disclosure preview: %d %s", w.Code, w.Body)
+	}
+	if strings.Contains(w.Body.String(), `type="checkbox"`) || !strings.Contains(preview, "Edit selected fields") || !strings.Contains(preview, `name="include" value="tools"`) {
+		t.Fatal("download must be tied to an immutable field preview")
+	}
+	edit := strings.TrimSuffix(share, "&preview=1")
+	w = request(&replica, "GET", edit, session)
+	if !strings.Contains(w.Body.String(), `value="tools" checked`) || strings.Contains(w.Body.String(), `value="redacted"`) {
+		t.Fatal("editing should preserve selections but require a new preview")
+	}
+	w = request(&replica, "GET", strings.Replace(share, "include=tools&", "", 1), session)
+	if strings.Contains(w.Body.String(), "echo") || strings.Contains(w.Body.String(), `name="include"`) || !strings.Contains(w.Body.String(), `value="redacted"`) {
+		t.Fatal("clearing the last field should leave a phase-only download")
+	}
+	if w := request(&replica, "GET", strings.Replace(share, "allowed", "hidden", 1)+"&download=redacted", session); w.Code != 404 || w.Header().Get("Content-Disposition") != "" {
+		t.Fatal("unauthorized disclosure")
+	}
+	evidenceOnly := *b
+	ui := *u
+	ui.cfg.LLM.Usage = false
+	evidenceOnly.usageUI = &ui
+	if w := request(&evidenceOnly, "GET", "/", nil); w.Code != 303 || w.Header().Get("Location") != evidencePath {
+		t.Fatalf("evidence-only landing route: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	if w := request(&evidenceOnly, "GET", usageCSVPath, session); w.Code != 404 {
+		t.Fatalf("usage export exposed when dashboard.llm.usage is disabled: %d", w.Code)
 	}
 	denyAccess.Store(true)
 	if w := request(b, "GET", "/", session); w.Code != 403 || gatewayRequests.Load() != 4 || strings.Contains(w.Body.String(), "Pending instance") {

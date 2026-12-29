@@ -1,0 +1,18 @@
+{{define "dashboard-nav"}}
+<header class="dashboard-header">
+  <a class="dashboard-brand" href="/">Agentgateway</a>
+  {{if .Evidence}}
+  <nav class="desktop-nav" aria-label="Dashboard">
+    {{if .UsageAI}}<a href="/"{{if not .OnEvidence}} aria-current="page"{{end}}>Usage</a>{{end}}
+    <a href="/evidence"{{if .OnEvidence}} aria-current="page"{{end}}>Evidence</a>
+  </nav>
+  <details class="mobile-nav"><summary>☰ Menu</summary>
+    <nav aria-label="Dashboard">
+      {{if .UsageAI}}<a href="/"{{if not .OnEvidence}} aria-current="page"{{end}}>Usage</a>{{end}}
+      <a href="/evidence"{{if .OnEvidence}} aria-current="page"{{end}}>Evidence</a>
+    </nav>
+  </details>
+  {{end}}
+  {{if .SignedIn}}<form method="post" action="/usage/logout"><button class="action-secondary">Sign out</button></form>{{end}}
+</header>
+{{end}}
