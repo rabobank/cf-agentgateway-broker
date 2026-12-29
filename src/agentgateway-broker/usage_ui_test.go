@@ -235,6 +235,9 @@ func TestUsageDashboard(t *testing.T) {
 		err != nil || len(records) != 3 || records[1][0] != "<script>allowed</script>" || records[1][7] != "2100-01-01T00:00:00Z" || records[2][0] != "Pending instance" {
 		t.Fatalf("CSV should include both accessible rows and ignore table state: %d, %v, %v", csvResponse.Code, records, err)
 	}
+	if len(records[0]) != 11 || strings.Join(records[0][8:], ",") != "Instance GUID,Organization GUID,Space GUID" || strings.Join(records[1][8:], ",") != "allowed,org-a,space-a" {
+		t.Fatalf("CSV missing the instance, organization, or space GUID: %v", records)
+	}
 	denyAccess.Store(true)
 	if w := request(b, "GET", "/", session); w.Code != 403 || gatewayRequests.Load() != 4 || strings.Contains(w.Body.String(), "Pending instance") {
 		t.Fatal("failed CAPI authorization did not fail closed")

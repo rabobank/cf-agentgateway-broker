@@ -551,7 +551,8 @@ func usageTableAt(rows []usageRow, query url.Values, now time.Time) usageTable {
 	descending := direction == "desc"
 	sortIndex := 0
 	for i, v := range [][2]string{{"instance", "Service instance"}, {"org", "Organization"}, {"space", "Space"},
-		{"used", "Used (USD)"}, {"remaining", "Remaining (USD)"}, {"limit", "Limit (USD)"}, {"percent", "Budget used (%)"}, {"window", "Window ends"}} {
+		{"used", "Used (USD)"}, {"remaining", "Remaining (USD)"}, {"limit", "Limit (USD)"}, {"percent", "Budget used (%)"}, {"window", "Window ends"},
+		{"instance_guid", "Instance GUID"}, {"org_guid", "Organization GUID"}, {"space_guid", "Space GUID"}} {
 		if v[0] == sortKey {
 			sortIndex = i
 		}
@@ -572,7 +573,8 @@ func usageTableAt(rows []usageRow, query url.Values, now time.Time) usageTable {
 		}
 	}
 	for _, row := range rows {
-		cells := []usageCell{{Text: row.Name, Detail: row.GUID, Tooltip: "Instance GUID: " + row.GUID}, {Text: row.Org}, {Text: row.Space}, {}, {}, {}, {}, {Text: "Budget status not available yet"}}
+		cells := []usageCell{{Text: row.Name, Detail: row.GUID, Tooltip: "Instance GUID: " + row.GUID}, {Text: row.Org}, {Text: row.Space}, {}, {}, {}, {}, {Text: "Budget status not available yet"},
+			{Text: row.GUID}, {Text: row.OrgGUID}, {Text: row.SpaceGUID}}
 		if row.OrgGUID != "" {
 			cells[1].Tooltip = "Organization GUID: " + row.OrgGUID
 		}
@@ -612,7 +614,7 @@ func usageTableAt(rows []usageRow, query url.Values, now time.Time) usageTable {
 	sort.Slice(table.Rows, func(i, j int) bool {
 		a, b := table.Rows[i][sortIndex], table.Rows[j][sortIndex]
 		cmp := strings.Compare(strings.ToLower(a.Text), strings.ToLower(b.Text))
-		if sortIndex >= 3 {
+		if active.Numeric || active.Key == "window" {
 			if (a.numeric == nil) != (b.numeric == nil) {
 				return a.numeric != nil // Missing amounts and undated windows go last in either direction.
 			}

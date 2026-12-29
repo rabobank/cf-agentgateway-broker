@@ -57,6 +57,7 @@
       active = true;
       window.addEventListener("scroll", move, true);
       window.addEventListener("resize", move);
+      document.addEventListener("keydown", onKeydown, true);
       move();
     }
     function hide() {
@@ -65,6 +66,13 @@
       tip.hidePopover();
       window.removeEventListener("scroll", move, true);
       window.removeEventListener("resize", move);
+      document.removeEventListener("keydown", onKeydown, true);
+    }
+    function onKeydown(event) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        hide();
+      }
     }
     function hideUnlessHovered() {
       setTimeout(() => {
@@ -77,8 +85,5 @@
     trigger.addEventListener("focus", show);
     trigger.addEventListener("blur", hide);
     trigger.addEventListener("click", show);
-    trigger.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") hide();
-    });
   }
 })();

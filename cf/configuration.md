@@ -87,7 +87,8 @@ The table shows 25 instances per page. Column filters and sorting apply to all
 visible instances before pagination and are preserved when navigating pages.
 **Download CSV** exports every inference instance the signed-in user can see,
 regardless of active filters or the current page. Budget reset times use exact
-UTC timestamps.
+UTC timestamps. The table and export include separate GUID columns for the
+service instance, organization, and space.
 
 ## Consolidated operator configuration
 
