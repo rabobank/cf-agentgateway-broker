@@ -20,15 +20,7 @@ func NewProducer(key ed25519.PrivateKey) (*SignedProducer, error) {
 }
 
 func (p *SignedProducer) Seal(record Capsule, body json.RawMessage) (emit.Result, error) {
-	metadata, err := json.Marshal(struct {
-		Identity
-		Phase        string          `json:"phase"`
-		Tool         string          `json:"tool"`
-		Backends     []string        `json:"backends"`
-		BodyEncoding string          `json:"body_encoding,omitempty"`
-		Inference    *InferenceTools `json:"inference_tools_v1,omitempty"`
-		Proposal     *ProposalLink   `json:"tool_proposal_v1,omitempty"`
-	}{record.Identity, record.Phase, record.Tool, record.Backends, bodyEncoding(record), record.Inference, record.Proposal})
+	metadata, err := gatewayMetadata(record)
 	if err != nil {
 		return emit.Result{}, err
 	}
@@ -77,9 +69,24 @@ func (p *SignedProducer) Seal(record Capsule, body json.RawMessage) (emit.Result
 	return emit.Seal(sealed)
 }
 
-func bodyEncoding(record Capsule) string {
+func gatewayMetadata(record Capsule) ([]byte, error) {
 	if record.Inference != nil {
-		return "tool-arguments/json-preserve-numbers/v1"
+		return json.Marshal(struct {
+			Installation string          `json:"installation"`
+			Instance     string          `json:"service_instance_id"`
+			Org          string          `json:"org_id,omitempty"`
+			Space        string          `json:"space_id,omitempty"`
+			Phase        string          `json:"phase"`
+			BodyEncoding string          `json:"body_encoding"`
+			Inference    *InferenceTools `json:"inference_tools_v1"`
+		}{record.Identity.Installation, record.Identity.Instance, record.Identity.Org, record.Identity.Space, record.Phase, "tool-arguments/json-preserve-numbers/v1", record.Inference})
 	}
-	return "mcp-json/canonicalize-for-digest/v1"
+	return json.Marshal(struct {
+		Identity
+		Phase        string        `json:"phase"`
+		Tool         string        `json:"tool"`
+		Backends     []string      `json:"backends"`
+		BodyEncoding string        `json:"body_encoding"`
+		Proposal     *ProposalLink `json:"tool_proposal_v1,omitempty"`
+	}{record.Identity, record.Phase, record.Tool, record.Backends, "mcp-json/canonicalize-for-digest/v1", record.Proposal})
 }

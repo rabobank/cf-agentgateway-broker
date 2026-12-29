@@ -168,6 +168,11 @@ var _ = Describe("Inference tool proposal capsules", func() {
 		Expect(string(proposal.Bytes)).NotTo(ContainSubstring("private"))
 		Expect(string(proposal.Bytes)).NotTo(ContainSubstring(`"effect"`))
 		headers, body = post("/v1/chat/completions", `{"model":"fixture-model","stream":true,"messages":[{"role":"user","content":"hi"}]}`, "")
+		var observed struct{ Gateway map[string]json.RawMessage }
+		Expect(json.Unmarshal(proposal.Bytes, &observed)).To(Succeed())
+		for _, key := range []string{"tool", "backends", "selected_identity", "service_account"} {
+			Expect(observed.Gateway).NotTo(HaveKey(key))
+		}
 		Expect(body).To(ContainSubstring("[DONE]"))
 		Expect(headers.Get(mcpconfig.ToolProposalHeader)).To(BeEmpty())
 		Expect(repo.SaveCallCount()).To(Equal(1))
