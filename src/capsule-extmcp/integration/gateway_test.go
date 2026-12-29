@@ -169,12 +169,13 @@ var _ = Describe("Gateway metadata round trip", func() {
 		}
 		port := free()
 		managementPort := free()
-		config := map[string]any{"config": map[string]any{"adminAddr": fmt.Sprintf("127.0.0.1:%d", free()), "readinessAddr": fmt.Sprintf("127.0.0.1:%d", free()), "statsAddr": fmt.Sprintf("127.0.0.1:%d", free()), "session": map[string]string{"key": strings.Repeat("12", 32)}, "storage": map[string]string{"mode": "hybrid"}, "database": map[string]string{"url": "sqlite:///work/state.db?mode=rwc"}}, "gateways": map[string]any{"inference": map[string]int{"port": port}, "management": map[string]int{"port": managementPort}}, "ui": map[string]any{"gateways": []string{"management"}, "policies": map[string]any{"apiKey": map[string]any{"mode": "strict", "keys": []any{map[string]string{"key": "management-test"}}}}}}
+		// Keep SQLite and its WAL files on container-local storage, away from host bind mounts.
+		config := map[string]any{"config": map[string]any{"adminAddr": fmt.Sprintf("127.0.0.1:%d", free()), "readinessAddr": fmt.Sprintf("127.0.0.1:%d", free()), "statsAddr": fmt.Sprintf("127.0.0.1:%d", free()), "session": map[string]string{"key": strings.Repeat("12", 32)}, "storage": map[string]string{"mode": "hybrid"}, "database": map[string]string{"url": "sqlite:///tmp/state.db?mode=rwc"}}, "gateways": map[string]any{"inference": map[string]int{"port": port}, "management": map[string]int{"port": managementPort}}, "ui": map[string]any{"gateways": []string{"management"}, "policies": map[string]any{"apiKey": map[string]any{"mode": "strict", "keys": []any{map[string]string{"key": "management-test"}}}}}}
 		data, err := json.Marshal(config)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(os.WriteFile(filepath.Join(work, "config.json"), data, 0600)).To(Succeed())
 		name := fmt.Sprintf("federation-test-%d", time.Now().UnixNano())
-		cmd := exec.CommandContext(ctx, "docker", "run", "--pull=never", "--rm", "--name", name, "--network", "host", "-v", filepath.Join(root, "cf/dist/gateway")+":/gateway:ro", "-v", work+":/work", "-e", "LD_LIBRARY_PATH=/gateway/lib", "-e", "RUST_MIN_STACK=16777216", runtimeImage, "/gateway/bin/agentgateway", "-f", "/work/config.json")
+		cmd := exec.CommandContext(ctx, "docker", "run", "--pull=never", "--rm", "--name", name, "--network", "host", "--tmpfs", "/tmp", "-v", filepath.Join(root, "cf/dist/gateway")+":/gateway:ro", "-v", work+":/work:ro", "-e", "LD_LIBRARY_PATH=/gateway/lib", "-e", "RUST_MIN_STACK=16777216", runtimeImage, "/gateway/bin/agentgateway", "-f", "/work/config.json")
 		cmd.Stdout, cmd.Stderr = GinkgoWriter, GinkgoWriter
 		Expect(cmd.Start()).To(Succeed())
 		DeferCleanup(func() { exec.Command("docker", "rm", "-f", name).Run(); cmd.Wait() })
