@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+case "$(uname -s):$(uname -m)" in
+  Linux:x86_64) platform=linux-x64 ;;
+  Linux:aarch64|Linux:arm64) platform=linux-arm64 ;;
+  Darwin:x86_64) platform=macos-x64 ;;
+  Darwin:arm64) platform=macos-arm64 ;;
+  *) printf 'Unsupported Tailwind build platform: %s %s\n' "$(uname -s)" "$(uname -m)" >&2; exit 1 ;;
+esac
+
+vendor_dir=".cache/tailwind/v4.3.5/$platform"
+compiler="$vendor_dir/tailwindcss-$platform"
+if [[ ! -x "$compiler" ]]; then
+  # A scoped sync writes a scoped lock; keep the checked-in full lock intact.
+  lock=$(mktemp)
+  trap 'rm -f "$lock"' EXIT
+  cp vendir.lock.yml "$lock"
+  vendir sync --locked --lock-file "$lock" --directory "$vendor_dir"
+  chmod +x "$compiler"
+fi
+
+ui=src/agentgateway-broker/usageui
+run=("$compiler")
+# On NixOS the upstream Linux executable needs the host's Nix glibc loader.
+if [[ "$platform" == linux-* && -e /etc/NIXOS ]]; then
+  case "$platform" in
+    linux-x64) interpreter=ld-linux-x86-64.so.2 ;;
+    linux-arm64) interpreter=ld-linux-aarch64.so.1 ;;
+  esac
+  loader=$(gcc -print-file-name="$interpreter")
+  if [[ ! -x "$loader" ]]; then
+    printf 'Could not locate %s using the host GCC.\n' "$interpreter" >&2
+    exit 1
+  fi
+  run=("$loader" --library-path "$(dirname "$loader")" "$compiler")
+fi
+"${run[@]}" --input "$ui/tailwind.css" --output "$ui/usage.css" --minify

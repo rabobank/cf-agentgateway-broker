@@ -52,6 +52,7 @@ type Config struct {
 	InferencePlans        []InferencePlan     `json:"inference_plans"`
 	MCPServers            []mcpconfig.Backend `json:"mcp_servers,omitempty"`
 	TeamOAuth             *teamOAuthBroker    `json:"team_oauth,omitempty"`
+	UsageUI               *usageUIConfig      `json:"usage_ui,omitempty"`
 }
 
 type InferencePlan struct {
@@ -106,6 +107,7 @@ type Broker struct {
 	cfg       Config
 	client    *http.Client
 	trustedCA string
+	usageUI   *usageUI
 }
 type apiError struct {
 	status  int
@@ -282,7 +284,21 @@ func newBroker(c Config) (*Broker, error) {
 		}
 		trustedCA = string(pem)
 	}
-	return &Broker{cfg: c, client: &http.Client{Timeout: 15 * time.Second, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, trustedCA: trustedCA}, nil
+	b := &Broker{cfg: c, client: &http.Client{Timeout: 15 * time.Second, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, trustedCA: trustedCA}
+	if c.UsageUI != nil {
+		// UAA and CAPI must never receive the gateway management client identity.
+		publicTransport, err := c.UsageUI.publicTransport(transport)
+		if err != nil {
+			return nil, err
+		}
+		publicClient := *b.client
+		publicClient.Transport = publicTransport
+		b.usageUI, err = newUsageUI(*c.UsageUI, &publicClient)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return b, nil
 }
 func (b *Broker) gateway(ctx context.Context, method, path string, body any, out any) error {
 	return b.management(ctx, method, "llm.apiKey", path, body, out)
@@ -431,6 +447,9 @@ func fail(w http.ResponseWriter, status int, message string) {
 	write(w, status, map[string]string{"description": message})
 }
 func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if b.usageUI != nil && b.serveUsageUI(w, r) {
+		return
+	}
 	if r.URL.Path == "/health" && r.Method == http.MethodGet {
 		write(w, 200, map[string]string{"status": "ok"})
 		return

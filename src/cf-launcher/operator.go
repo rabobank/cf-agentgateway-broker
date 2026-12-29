@@ -193,6 +193,7 @@ func operatorBroker(raw []byte, port int) (map[string]any, error) {
 		} `json:"gateway"`
 		Services  json.RawMessage `json:"services"`
 		TeamOAuth json.RawMessage `json:"team_oauth,omitempty"`
+		UsageUI   json.RawMessage `json:"usage_ui,omitempty"`
 	}
 	if err := mcpconfig.DecodeOperator(raw, &c); err != nil {
 		return nil, err
@@ -214,6 +215,9 @@ func operatorBroker(raw []byte, port int) (map[string]any, error) {
 	config := map[string]any{"listen": fmt.Sprintf("0.0.0.0:%d", port), "username": c.Auth.Username, "password": c.Auth.Password, "installation": c.Installation, "management_url": c.Gateway.ManagementURL, "services": c.Services}
 	if len(c.TeamOAuth) != 0 {
 		config["team_oauth"] = c.TeamOAuth
+	}
+	if len(c.UsageUI) != 0 {
+		config["usage_ui"] = c.UsageUI
 	}
 	for k, v := range management {
 		config[k] = v

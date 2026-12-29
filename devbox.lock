@@ -505,6 +505,44 @@
           "store_path": "/nix/store/cnyc9qjyirbgw9mdbmzq87m19xr8wpg9-socat-1.8.1.3"
         }
       }
+    },
+    "vendir@0.46.2": {
+      "last_modified": "2026-10-02T22:55:44Z",
+      "resolved": "github:NixOS/nixpkgs/55ba7f49ef2962b42cbd126522b7df5f95037679#vendir",
+      "source": "devbox-search",
+      "version": "0.46.2",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/iak2j9dmzqprrgy9ivik3471hy6rvf9d-vendir-0.46.2",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/iak2j9dmzqprrgy9ivik3471hy6rvf9d-vendir-0.46.2"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/vxm6dphmx5vyrw5i7wddnkba86d4zb9b-vendir-0.46.2",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/vxm6dphmx5vyrw5i7wddnkba86d4zb9b-vendir-0.46.2"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/rb70cahgf50jljj07mmz27iw3c6f6d5y-vendir-0.46.2",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/rb70cahgf50jljj07mmz27iw3c6f6d5y-vendir-0.46.2"
+        }
+      }
     }
   }
 }

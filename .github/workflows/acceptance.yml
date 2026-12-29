@@ -69,6 +69,9 @@ jobs:
       - name: Build application binaries
         run: devbox run build
 
+      - name: Verify generated dashboard CSS
+        run: git diff --exit-code -- src/agentgateway-broker/usageui/usage.css
+
       # Docker builds as root. The runner must be able to archive all target
       # files, including when a later acceptance step fails.
       - name: Prepare Rust cache ownership
