@@ -147,7 +147,8 @@ func (p *InferenceProcessor) observe(ctx context.Context, identity Identity, bod
 	seen := map[string]bool{}
 	for _, choice := range response.Choices {
 		for _, call := range choice.Message.ToolCalls {
-			if len(seen) >= 32 {
+			tools.CallsTotal++
+			if tools.CallsTotal > 32 {
 				logCaptureSkip("too_many_calls", "present")
 				return ""
 			}
@@ -166,10 +167,10 @@ func (p *InferenceProcessor) observe(ctx context.Context, identity Identity, bod
 		}
 	}
 	if len(tools.Calls) == 0 {
-		return ""
-		if len(seen) > 0 {
+		if tools.CallsTotal > 0 {
 			logCaptureSkip("no_eligible_calls", "present")
 		}
+		return ""
 	}
 	var nonce [16]byte
 	rand.Read(nonce[:])
@@ -177,18 +178,18 @@ func (p *InferenceProcessor) observe(ctx context.Context, identity Identity, bod
 	ctx, cancel := context.WithTimeout(ctx, 750*time.Millisecond)
 	defer cancel()
 	if p.ledger.persist(ctx, &record, nil) != nil {
-		return ""
 		logCaptureSkip("persistence_error", "present")
+		return ""
 	}
 	return record.ID
 }
 
-func (s *Server) proposalLink(ctx context.Context, req *api.McpRequest, caller Identity, tool string, args json.RawMessage) *ProposalLink {
 // Fixed labels keep operator diagnostics free of response content and identifiers.
 func logCaptureSkip(reason, toolCalls string) {
 	log.Printf("inference tool capsule skipped reason=%s tool_calls=%s", reason, toolCalls)
 }
 
+func (s *Server) proposalLink(ctx context.Context, req *api.McpRequest, caller Identity, tool string, args json.RawMessage) *ProposalLink {
 	var reference string
 	for _, header := range req.Headers {
 		if strings.EqualFold(header.Key, mcpconfig.ToolProposalHeader) {

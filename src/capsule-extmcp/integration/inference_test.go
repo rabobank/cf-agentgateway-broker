@@ -46,7 +46,7 @@ var _ = Describe("Inference tool proposal capsules", func() {
 		go func() { _ = grpcServer.Serve(listener) }()
 		DeferCleanup(grpcServer.Stop)
 
-		const completion = `{"id":"chat-fixture","object":"chat.completion","created":1,"model":"fixture-model","choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","content":null,"tool_calls":[{"id":"call_echo","type":"function","function":{"name":"echo","arguments":"{\"text\":\"private fixture\"}"}}]}}]}`
+		const completion = `{"id":"chat-fixture","object":"chat.completion","created":1,"model":"fixture-model","choices":[{"index":0,"finish_reason":"tool_calls","message":{"role":"assistant","content":null,"tool_calls":[{"id":"call_echo","type":"function","function":{"name":"echo","arguments":"{\"text\":\"private fixture\"}"}},{"id":"call_invalid","type":"function","function":{"name":"echo","arguments":"[]"}}]}}]}`
 		model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var req struct{ Stream bool }
 			_ = json.NewDecoder(r.Body).Decode(&req)
@@ -165,14 +165,15 @@ var _ = Describe("Inference tool proposal capsules", func() {
 		Expect(proposal.Identity).To(Equal(identity))
 		Expect(proposal.ID).To(Equal(headers.Get(mcpconfig.ToolProposalHeader)))
 		Expect(proposal.Inference.Calls).To(HaveLen(1))
+		Expect(proposal.Inference.CallsTotal).To(Equal(2))
 		Expect(string(proposal.Bytes)).NotTo(ContainSubstring("private"))
 		Expect(string(proposal.Bytes)).NotTo(ContainSubstring(`"effect"`))
-		headers, body = post("/v1/chat/completions", `{"model":"fixture-model","stream":true,"messages":[{"role":"user","content":"hi"}]}`, "")
 		var observed struct{ Gateway map[string]json.RawMessage }
 		Expect(json.Unmarshal(proposal.Bytes, &observed)).To(Succeed())
 		for _, key := range []string{"tool", "backends", "selected_identity", "service_account"} {
 			Expect(observed.Gateway).NotTo(HaveKey(key))
 		}
+		headers, body = post("/v1/chat/completions", `{"model":"fixture-model","stream":true,"messages":[{"role":"user","content":"hi"}]}`, "")
 		Expect(body).To(ContainSubstring("[DONE]"))
 		Expect(headers.Get(mcpconfig.ToolProposalHeader)).To(BeEmpty())
 		Expect(repo.SaveCallCount()).To(Equal(1))
@@ -194,10 +195,10 @@ var _ = Describe("Inference tool proposal capsules", func() {
 		_, dispatch := repo.SaveArgsForCall(1)
 		_, outcome := repo.SaveArgsForCall(2)
 		Expect(dispatch.Proposal).To(Equal(&plugin.ProposalLink{CapsuleID: proposal.ID, CallID: "call_echo", Match: "exact"}))
-		Expect(outcome.Parent).To(Equal(dispatch.ID))
 		var signedDispatch struct{ References []map[string]string }
 		Expect(json.Unmarshal(dispatch.Bytes, &signedDispatch)).To(Succeed())
 		Expect(signedDispatch.References).To(Equal([]map[string]string{{"type": "agent-action-capsule", "digest_alg": "SHA-256", "digest": proposal.ID}}))
+		Expect(outcome.Parent).To(Equal(dispatch.ID))
 		Expect(outcome.Phase).To(Equal("confirmed"))
 		for _, record := range []plugin.Capsule{proposal, dispatch, outcome} {
 			_, err := artifact.Verify(artifact.Record{CapsuleID: record.ID, Capsule: record.Bytes, ProducerEnvelope: record.Envelope}, []ed25519.PublicKey{pub})

@@ -44,8 +44,9 @@ type Capsule struct {
 }
 
 type InferenceTools struct {
-	Model string         `json:"response_model,omitempty"`
-	Calls []ToolProposal `json:"calls"`
+	Model      string         `json:"response_model,omitempty"`
+	CallsTotal int            `json:"calls_total,omitempty"` // Absent on capsules written before totals were recorded.
+	Calls      []ToolProposal `json:"calls"`
 }
 
 type ToolProposal struct {

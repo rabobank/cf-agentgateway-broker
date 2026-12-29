@@ -209,7 +209,7 @@ var _ = Describe("Durable ledger", func() {
 		}
 		proposal := save(plugin.Capsule{
 			ID: "proposal", Identity: identity, Phase: "observed", ObservedAt: time.Now().UTC(),
-			Inference: &plugin.InferenceTools{Model: "fixture", Calls: []plugin.ToolProposal{{ID: "call_echo", Name: "echo", ArgumentsDigest: fmt.Sprintf("%064x", 1)}}},
+			Inference: &plugin.InferenceTools{Model: "fixture", CallsTotal: 2, Calls: []plugin.ToolProposal{{ID: "call_echo", Name: "echo", ArgumentsDigest: fmt.Sprintf("%064x", 1)}}},
 		}, nil)
 		dispatch := save(plugin.Capsule{
 			ID: "dispatch", Identity: identity, Phase: "planned", ObservedAt: time.Now().UTC(), Tool: "echo", Backends: []string{"fixture"},
