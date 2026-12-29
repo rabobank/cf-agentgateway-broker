@@ -141,6 +141,7 @@ func (p *InferenceProcessor) observe(ctx context.Context, identity Identity, bod
 		return ""
 	}
 	var tools InferenceTools
+	var originals []struct{ ID, Name, Arguments string }
 	if modelID.MatchString(response.Model) {
 		tools.Model = response.Model
 	}
@@ -163,6 +164,9 @@ func (p *InferenceProcessor) observe(ctx context.Context, identity Identity, bod
 			digest := argumentsDigest([]byte(call.Function.Arguments))
 			if digest != "" {
 				tools.Calls = append(tools.Calls, ToolProposal{ID: call.ID, Name: call.Function.Name, ArgumentsDigest: digest})
+				if p.ledger.originals.scope(identity, call.Function.Name).Arguments {
+					originals = append(originals, struct{ ID, Name, Arguments string }{call.ID, call.Function.Name, call.Function.Arguments})
+				}
 			}
 		}
 	}
@@ -177,6 +181,12 @@ func (p *InferenceProcessor) observe(ctx context.Context, identity Identity, bod
 	record := Capsule{ID: hex.EncodeToString(nonce[:]), Phase: inferencePhase, Identity: identity, ObservedAt: time.Now().UTC(), Inference: &tools}
 	ctx, cancel := context.WithTimeout(ctx, 750*time.Millisecond)
 	defer cancel()
+	if len(originals) > 0 {
+		if err := p.ledger.originals.encrypt(&record, "proposed_arguments", originals); err != nil {
+			logCaptureSkip("encryption_error", "present")
+			return ""
+		}
+	}
 	if p.ledger.persist(ctx, &record, nil) != nil {
 		logCaptureSkip("persistence_error", "present")
 		return ""

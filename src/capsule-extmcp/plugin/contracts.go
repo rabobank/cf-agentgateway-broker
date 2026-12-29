@@ -30,17 +30,25 @@ type Identity struct {
 }
 
 type Capsule struct {
-	ID         string
-	Identity   Identity
-	Phase      string
-	Parent     string
-	Tool       string
-	Backends   []string
-	ObservedAt time.Time
-	Bytes      []byte
-	Envelope   []byte
-	Inference  *InferenceTools `json:",omitempty"`
-	Proposal   *ProposalLink   `json:",omitempty"`
+	ID                string
+	Identity          Identity
+	Phase             string
+	Parent            string
+	Tool              string
+	Backends          []string
+	ObservedAt        time.Time
+	Bytes             []byte
+	Envelope          []byte
+	Inference         *InferenceTools    `json:",omitempty"`
+	Proposal          *ProposalLink      `json:",omitempty"`
+	Retention         *OriginalRetention `json:",omitempty"`
+	EncryptedOriginal []byte             `json:"-"`
+}
+
+type OriginalRetention struct {
+	Kind             string    `json:"kind"`
+	ExpiresAt        time.Time `json:"expires_at"`
+	CiphertextDigest string    `json:"ciphertext_sha256"`
 }
 
 type InferenceTools struct {

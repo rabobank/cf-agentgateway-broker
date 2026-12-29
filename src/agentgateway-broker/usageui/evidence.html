@@ -48,7 +48,7 @@
   </dl>
   <details class="review-note"><summary>What was verified? How are sensitive fields protected?</summary>
     <p>The gateway checked the producer signature on each record. This confirms the signed content, not whether every action was recorded or whether the tool changed an external system. This page does not check log inclusion.</p>
-    <p>Prompts, argument values and results are not stored here. A digest can be compared with a separately held original; it cannot be decrypted. Streaming model responses are not captured.</p>
+    <p>Digests cannot be decrypted. Where enabled, selected tool payloads are encrypted separately for the evidence custodian. The dashboard and downloads do not include those originals. Streaming model responses are not captured.</p>
     <p>Choose <strong>Share redacted extract</strong> on one event to preview the fields an investigator will receive. The page snapshot and original record download are not redacted.</p>
   </details>
   {{template "evidence-records" .}}

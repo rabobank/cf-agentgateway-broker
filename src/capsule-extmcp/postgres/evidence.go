@@ -167,6 +167,10 @@ func evidenceItem(c plugin.Capsule) mcpconfig.EvidenceItem {
 			item.Calls = append(item.Calls, mcpconfig.EvidenceCall{ID: call.ID, Name: call.Name, ArgumentsDigest: call.ArgumentsDigest})
 		}
 	}
+	if c.Retention != nil {
+		item.OriginalKind = c.Retention.Kind
+		item.OriginalExpiry = &c.Retention.ExpiresAt
+	}
 	if c.Proposal != nil {
 		item.Proposal, item.CallID, item.Match = c.Proposal.CapsuleID, c.Proposal.CallID, c.Proposal.Match
 	}

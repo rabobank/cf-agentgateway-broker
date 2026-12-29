@@ -35,8 +35,9 @@ Responses are correlated by this ID, never by order or a process-local queue.
 The plan supplies the service-instance identity and backend for the outcome.
 
 Capsules commit to the installation, service-instance UUID, org/space IDs, tool,
-backend, phase, and request/result digests. Business request/result bodies are
-not retained. A normal result produces a confirmed capsule; `isError: true`
+backend, phase, and request/result digests. By default business request/result
+bodies are not retained. See [scoped encrypted capture](eu-ai-act-evidence.md).
+A normal result produces a confirmed capsule; `isError: true`
 produces a failed capsule. The pinned gateway skips response hooks for JSON-RPC
 errors and transport failures: these leave a planned capsule only. A response
 recording error does not undo a tool action that already executed.

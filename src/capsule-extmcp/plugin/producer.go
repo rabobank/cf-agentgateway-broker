@@ -40,6 +40,13 @@ func (p *SignedProducer) Seal(record Capsule, body json.RawMessage) (emit.Result
 		return emit.Result{}, err
 	}
 	input := emit.Input{ActionID: record.ID, ActionType: emit.ActionTypeFYI, Operator: record.Identity.Installation, Developer: "cf-agentgateway-capsule@v1", Timestamp: record.ObservedAt, Provenance: emit.ProvenanceCollector, Extensions: []emit.Extension{{Name: "gateway", Value: metadata}}}
+	if record.Retention != nil {
+		retention, err := json.Marshal(record.Retention)
+		if err != nil {
+			return emit.Result{}, err
+		}
+		input.Extensions = append(input.Extensions, emit.Extension{Name: "gateway_original_v1", Value: retention})
+	}
 	sealed := emit.SealInput{Capsule: input, Identity: p.identity, Runtime: "agentgateway"}
 	if record.Inference != nil {
 		// A model proposal is an observation; it does not assert a tool effect.

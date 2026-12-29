@@ -13,6 +13,7 @@
       {{if .AuthMethod}}<p>Selected authentication: {{.AuthMethod}}</p>{{end}}
       {{if .Match}}<p class="event-match" data-match="{{.Match}}">{{if eq .Match "exact"}}The requested tool and arguments matched the proposal.{{else if eq .Match "different"}}Review needed: the tool name or arguments differed from the proposal.{{else}}The gateway could not compare arguments.{{end}}</p>{{end}}
       {{if .CallsTotal}}<p class="text-sm text-slate-600">{{len .Calls}} of {{.CallsTotal}} tool calls listed</p>{{end}}
+      {{if .OriginalExpiry}}<p>Encrypted capture recorded · {{.OriginalKind}} · scheduled expiry {{.OriginalExpiry.UTC.Format "02 Jan 2006, 15:04 UTC"}}. Current availability is not checked.</p>{{else}}<p class="text-sm text-slate-600">No original payload recorded by this gateway.</p>{{end}}
       <details class="proof-details"><summary>Technical identifiers and digests</summary>
         <dl><dt>Capsule ID</dt><dd><code>{{.ID}}</code></dd>
           {{if .Proposal}}<dt>Proposal capsule</dt><dd><code>{{.Proposal}}</code> · {{.CallID}} ({{.Match}})</dd>{{end}}
