@@ -195,6 +195,9 @@ var _ = Describe("Inference tool proposal capsules", func() {
 		_, outcome := repo.SaveArgsForCall(2)
 		Expect(dispatch.Proposal).To(Equal(&plugin.ProposalLink{CapsuleID: proposal.ID, CallID: "call_echo", Match: "exact"}))
 		Expect(outcome.Parent).To(Equal(dispatch.ID))
+		var signedDispatch struct{ References []map[string]string }
+		Expect(json.Unmarshal(dispatch.Bytes, &signedDispatch)).To(Succeed())
+		Expect(signedDispatch.References).To(Equal([]map[string]string{{"type": "agent-action-capsule", "digest_alg": "SHA-256", "digest": proposal.ID}}))
 		Expect(outcome.Phase).To(Equal("confirmed"))
 		for _, record := range []plugin.Capsule{proposal, dispatch, outcome} {
 			_, err := artifact.Verify(artifact.Record{CapsuleID: record.ID, Capsule: record.Bytes, ProducerEnvelope: record.Envelope}, []ed25519.PublicKey{pub})

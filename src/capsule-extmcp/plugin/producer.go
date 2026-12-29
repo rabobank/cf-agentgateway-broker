@@ -62,6 +62,9 @@ func (p *SignedProducer) Seal(record Capsule, body json.RawMessage) (emit.Result
 	}
 	if record.Parent == "" {
 		sealed.Payload = json.RawMessage(encodedBody)
+		if record.Proposal != nil {
+			sealed.Capsule.References = []emit.Reference{{Type: "agent-action-capsule", DigestAlg: "SHA-256", Digest: record.Proposal.CapsuleID}}
+		}
 	} else {
 		sealed.AgentOutput = json.RawMessage(encodedBody)
 		sealed.Capsule.Chain = &emit.Chain{ParentCapsuleID: record.Parent, Relation: emit.ChainConfirms}
