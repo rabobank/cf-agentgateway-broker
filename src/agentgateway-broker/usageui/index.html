@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inference usage</title>
+  <link rel="stylesheet" href="/usage/assets/usage.css">
+  <script defer src="/usage/assets/usage.js"></script>
+</head>
+<body class="min-h-dvh bg-slate-50 font-sans text-slate-900">
+  <main class="mx-auto max-w-7xl px-4 py-8 sm:px-8">
+    <header class="flex flex-wrap items-center justify-between gap-4">
+      <h1 class="text-3xl font-semibold tracking-tight">Inference usage</h1>
+      {{if .SignedIn}}<form method="post" action="/usage/logout"><button class="action-secondary">Sign out</button></form>{{end}}
+    </header>
+    {{if .Message}}<div role="alert" class="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 text-red-900"><p>{{.Message}}</p>{{if .Retry}}<a class="mt-2 inline-block font-medium underline" href="{{.Retry}}">Try again</a>{{end}}</div>{{end}}
+    {{if not .SignedIn}}
+    <p class="mt-4 mb-5 text-slate-600">Sign in with Cloud Foundry to see current usage for your inference service instances.</p>
+    <a class="action-primary" href="/usage/login">Sign in with Cloud Foundry</a>
+    {{else if not .Message}}
+    <p class="mt-4 text-slate-600">Current budget window in USD. Usage is shared across bindings and may lag across gateway replicas.</p>
+    {{if .Table.Total}}
+    <section aria-label="Service instance usage" class="mt-6 rounded-xl border border-slate-200 bg-white shadow-sm">
+    <div class="border-b border-slate-200 px-4 py-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <p id="usage-table-help" class="text-sm text-slate-600">Press Enter in a filter field. Click a column heading to sort. Scroll to see more columns.</p>
+        <a class="action-secondary" href="/usage/export.csv" aria-label="Download CSV of all accessible inference instances">Download CSV</a>
+      </div>
+      {{if .Table.Filters}}<ul aria-label="Active filters" class="mt-2 flex flex-wrap gap-2">
+        {{range .Table.Filters}}<li><a class="filter-chip" href="{{.Remove}}" aria-label="Remove {{.Label}} filter: {{.Value}}"><span>{{.Label}}: {{.Value}}</span><span aria-hidden="true">×</span></a></li>{{end}}
+      </ul>{{end}}
+    </div>
+    <form method="get" action="/">
+      {{/* Enter submits the first button and keeps the current sort. */}}
+      <button type="submit" hidden name="sort" value="{{.Table.Sort}}"></button>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Scrollable usage table" aria-describedby="usage-table-help">
+        <table class="usage-table">
+          <caption class="sr-only">Usage and budgets by service instance</caption>
+          <thead>
+            <tr>{{range .Table.Columns}}<th scope="col"{{if .Numeric}} class="numeric"{{end}}{{if .Direction}} aria-sort="{{.Direction}}"{{end}}><button class="sort-button" name="sort" value="{{.NextSort}}">{{.Label}} <span aria-hidden="true">{{if eq .Direction "ascending"}}↑{{else if eq .Direction "descending"}}↓{{else}}↕{{end}}</span></button></th>{{end}}</tr>
+            <tr>{{range .Table.Columns}}<td><input class="column-filter{{if .Numeric}} text-right{{end}}" type="search" name="filter_{{.Key}}" value="{{.Filter}}" aria-label="Filter {{.Label}}" placeholder="Filter…"></td>{{end}}</tr>
+          </thead>
+          <tbody>
+            {{range $row, $cells := .Table.Rows}}<tr>{{range $i, $cell := $cells}}
+              {{if eq $i 0}}<th scope="row">{{else}}<td{{if (index $.Table.Columns $i).Numeric}} class="numeric"{{end}}>{{end}}
+              {{if $cell.Tooltip}}<button type="button" class="tooltip-trigger" aria-describedby="tip-{{$row}}-{{$i}}">{{end}}
+              {{if $cell.Datetime}}<time datetime="{{$cell.Datetime}}" data-window-end>{{$cell.Text}}</time>{{else if $cell.Text}}{{$cell.Text}}{{else}}—{{end}}
+              {{if $cell.Tooltip}}</button><span class="tooltip" id="tip-{{$row}}-{{$i}}" role="tooltip" popover="manual">{{$cell.Tooltip}}</span>{{end}}
+              {{if $cell.Meter}}<progress class="{{$cell.Tone}}" value="{{$cell.Meter}}" max="100" aria-label="Budget used" aria-valuetext="{{$cell.Text}}"></progress>{{end}}
+              {{if eq $i 0}}</th>{{else}}</td>{{end}}
+            {{end}}</tr>
+            {{else}}<tr><td colspan="{{len .Table.Columns}}"><p class="font-medium">No instances match these filters.</p><p class="text-slate-600">Remove a filter above or revise your search terms.</p></td></tr>{{end}}
+          </tbody>
+        </table>
+      </div>
+    </form>
+    <footer class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-sm text-slate-600">
+    <p>{{if .Table.Filtered}}Showing {{.Table.First}}–{{.Table.Last}} of {{.Table.Filtered}} instances{{else}}0 matching instances{{end}}{{if ne .Table.Filtered .Table.Total}} ({{.Table.Total}} total){{end}}</p>
+    {{if gt .Table.Pages 1}}
+    <nav aria-label="Usage table pages" class="flex flex-wrap items-center gap-3">
+      {{if .Table.Previous}}<a class="action-secondary" rel="prev" href="{{.Table.Previous}}">Previous</a>{{else}}<span class="text-slate-500">Previous</span>{{end}}
+      <span class="text-slate-600">Page {{.Table.Page}} of {{.Table.Pages}}</span>
+      {{if .Table.Next}}<a class="action-secondary" rel="next" href="{{.Table.Next}}">Next</a>{{else}}<span class="text-slate-500">Next</span>{{end}}
+    </nav>
+    {{end}}
+    </footer>
+    </section>
+    {{else}}<div class="mt-6 rounded-xl border border-slate-200 bg-white p-5"><p class="font-medium">No inference service instances were found for your Cloud Foundry access.</p><p class="mt-1 text-slate-600">Provision an inference instance in a space you can access, then reload this page.</p></div>{{end}}
+    {{end}}
+  </main>
+</body>
+</html>

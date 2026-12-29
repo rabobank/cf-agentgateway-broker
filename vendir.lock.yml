@@ -1,0 +1,19 @@
+apiVersion: vendir.k14s.io/v1alpha1
+directories:
+- contents:
+  - http: {}
+    path: .
+  path: .cache/tailwind/v4.3.5/linux-x64
+- contents:
+  - http: {}
+    path: .
+  path: .cache/tailwind/v4.3.5/linux-arm64
+- contents:
+  - http: {}
+    path: .
+  path: .cache/tailwind/v4.3.5/macos-x64
+- contents:
+  - http: {}
+    path: .
+  path: .cache/tailwind/v4.3.5/macos-arm64
+kind: LockConfig

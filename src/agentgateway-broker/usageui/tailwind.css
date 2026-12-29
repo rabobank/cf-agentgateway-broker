@@ -1,0 +1,87 @@
+@import "tailwindcss" source(none);
+@source "./index.html";
+
+@layer components {
+  .action-primary {
+    @apply inline-flex cursor-pointer rounded-md bg-blue-700 px-3 py-2 text-sm font-medium text-white hover:bg-blue-800;
+  }
+
+  .action-secondary {
+    @apply inline-flex cursor-pointer rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-100;
+  }
+
+  .usage-table {
+    @apply w-full border-collapse text-sm tabular-nums;
+  }
+
+  .table-scroll {
+    @apply relative isolate max-h-[min(34rem,65vh)] overflow-auto;
+  }
+
+  .table-scroll :is(a, button, input):focus-visible,
+  :is(.table-scroll, .action-primary, .action-secondary, .filter-chip):focus-visible {
+    @apply outline-2 outline-offset-2 outline-blue-700;
+  }
+
+  .filter-chip {
+    @apply inline-flex min-h-8 max-w-full items-center gap-2 rounded-full bg-blue-50 px-3 text-sm text-blue-900 hover:bg-blue-100;
+    overflow-wrap: anywhere;
+  }
+
+  .usage-table th, .usage-table td {
+    @apply border-b border-slate-200 px-3 py-2.5 text-left;
+  }
+
+  .usage-table .numeric {
+    @apply text-right whitespace-nowrap;
+  }
+
+  .usage-table thead {
+    @apply sticky top-0 z-30 bg-slate-100;
+  }
+
+  .usage-table thead :is(th, td):first-child {
+    @apply z-10 bg-slate-100;
+  }
+
+  .usage-table tr > :first-child:not([colspan]) {
+    @apply sticky left-0 min-w-32 max-w-48;
+    box-shadow: 3px 0 4px -3px var(--color-slate-400);
+    overflow-wrap: anywhere;
+  }
+
+  .usage-table tbody th[scope="row"] { @apply z-20 bg-white; }
+  .usage-table tbody tr:is(:hover, :focus-within) > :is(th, td) { @apply bg-slate-50; }
+
+  .sort-button {
+    @apply min-h-8 cursor-pointer text-blue-800 hover:underline;
+  }
+
+  .sort-button span { @apply text-slate-500; }
+  .usage-table th[aria-sort] .sort-button span { @apply text-blue-800; }
+
+  .column-filter {
+    @apply min-h-8 w-full min-w-24 rounded-md border border-slate-300 bg-white px-2 py-1.5 placeholder:text-slate-500;
+  }
+
+  .tooltip-trigger {
+    @apply cursor-help text-left underline decoration-dotted decoration-slate-400 underline-offset-4;
+  }
+
+  .tooltip {
+    @apply fixed inset-auto m-0 max-w-[calc(100vw-1rem)] rounded-md border-0 bg-slate-900 px-2.5 py-1.5 text-left text-xs font-medium text-white shadow-lg;
+    overflow-wrap: anywhere;
+  }
+
+  .usage-table progress {
+    @apply mt-1 block h-2.5 w-full min-w-24 appearance-none overflow-hidden rounded-full border-0 bg-slate-200;
+    --fill: var(--color-green-700);
+  }
+
+  .usage-table progress.medium { --fill: var(--color-amber-700); }
+  .usage-table progress.near { --fill: var(--color-orange-700); }
+  .usage-table progress.full { --fill: var(--color-red-700); }
+  .usage-table progress::-webkit-progress-bar { background-color: var(--color-slate-200); }
+  .usage-table progress::-webkit-progress-value { background-color: var(--fill); }
+  .usage-table progress::-moz-progress-bar { background-color: var(--fill); }
+}

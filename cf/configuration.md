@@ -1,5 +1,95 @@
 # Configuration reference
 
+## Inference usage dashboard
+
+The optional dashboard is served at `/` on the public broker route. The `/v2`
+Open Service Broker API keeps its configured Basic authentication credentials.
+
+### Register a UAA client
+
+Use the [Cloud Foundry UAA CLI](https://github.com/cloudfoundry/uaa-cli) with a
+client-management credential authorized to create clients (`clients.write`,
+`clients.admin`, or `uaa.admin`). A Cloud Controller admin login with
+`clients.read` alone cannot register a UAA client. In `cf curl /v2/info`,
+`token_endpoint` identifies the UAA origin and `cf api` shows the CAPI origin.
+Use both origins from the same foundation as the broker's service instances.
+
+In a private Bash session, substitute the foundation's host names and the client
+ID of your UAA administrator. This example creates a new confidential dashboard
+client; an existing client with the same grant, scope, and redirect works too.
+
+```bash
+uaa_url=https://uaa.example.com
+broker_url=https://agentgateway-broker.apps.example.com
+dashboard_client=agentgateway-usage
+dashboard_secret=$(openssl rand -hex 32)
+session_key=$(openssl rand -hex 32)
+
+uaa target "$uaa_url"
+read -rs -p 'UAA administrator client secret: ' uaa_admin_secret; printf '\n'
+uaa get-client-credentials-token admin -s "$uaa_admin_secret"
+unset uaa_admin_secret
+
+uaa create-client "$dashboard_client" \
+  --client_secret "$dashboard_secret" \
+  --authorized_grant_types authorization_code \
+  --redirect_uri "$broker_url/usage/callback" \
+  --scope cloud_controller.read \
+  --access_token_validity 1800 \
+  --display_name 'Agentgateway Usage'
+uaa get-client "$dashboard_client"
+```
+
+Register the exact HTTPS callback, without a wildcard or trailing slash. The
+broker uses S256 PKCE and forwards a CAPI-compatible JWT bearer access token
+with the signed-in user's delegated `cloud_controller.read` scope. The dashboard
+client does not need `client_credentials`, administrative scopes, or a refresh
+token grant. If your foundation uses a private CA, trust it locally for the UAA
+CLI and configure the broker trust as described below.
+
+### Configure and deploy the broker
+
+Add the following to your private broker operator YAML (see also
+[broker.example.yml](broker.example.yml)). Store the generated values in
+`client_secret` and `session_key`; keep them out of source control and use the
+same session key on all broker replicas.
+
+```yaml
+usage_ui:
+  uaa_url: https://uaa.example.com
+  cf_api_url: https://api.example.com
+  client_id: agentgateway-usage
+  client_secret: REPLACE_WITH_DASHBOARD_CLIENT_SECRET
+  redirect_url: https://agentgateway-broker.apps.example.com/usage/callback
+  session_key: REPLACE_WITH_64_HEX_CHARACTERS
+```
+
+If the UAA or CAPI certificates use a private CA that the broker container does
+not trust, add `usage_ui.trusted_ca` as a YAML block scalar containing the CA
+certificate or bundle in PEM format. This trust applies to the dashboard's
+outbound HTTPS calls. If login succeeds at UAA but the callback cannot establish
+a session, check the broker logs for token exchange status or TLS errors.
+
+Regenerate `broker_config` with `./config-vars broker_config broker.yml` and pass
+the result as a vars file to the [Cloud Foundry deployment procedure](README.md#3-deploy-the-apps).
+Then visit `/` on the public broker route and sign in as a user who can read
+inference instances in Cloud Foundry. The broker encrypts the access token in a
+Secure, HttpOnly cookie. The session lasts at most 30 minutes or until the
+token expires. Sign-out clears the dashboard session; exceptionally large JWTs
+that do not fit in a browser cookie are rejected.
+
+On each page load, the broker asks CAPI which managed service instances the
+signed-in user can read, then matches them to this installation's inference
+instances. The page shows the current budget window's used, remaining and limit
+amounts in USD across the instance's bindings. Usage can lag across gateway
+replicas. Historical usage and token totals are not available on this page.
+The table shows 25 instances per page. Column filters and sorting apply to all
+visible instances before pagination and are preserved when navigating pages.
+**Download CSV** exports every inference instance the signed-in user can see,
+regardless of active filters or the current page. Budget reset times use exact
+UTC timestamps. The table and export include separate GUID columns for the
+service instance, organization, and space.
+
 ## Consolidated operator configuration
 
 The CF manifest now accepts `broker_config` and `gateway_config`, each a **JSON

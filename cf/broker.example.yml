@@ -5,6 +5,19 @@ auth:
 gateway:
   management_url: https://agentgateway-management.apps.identity
 
+# Optional: enable the inference usage dashboard at the broker route's root.
+# usage_ui:
+#   uaa_url: https://uaa.example.com
+#   cf_api_url: https://api.example.com
+#   client_id: agentgateway-usage
+#   client_secret: REPLACE_WITH_UAA_CLIENT_SECRET
+#   redirect_url: https://agentgateway-broker.apps.example.com/usage/callback
+#   session_key: REPLACE_WITH_64_HEX_CHARACTERS
+#   trusted_ca: | # Optional PEM CA for private UAA / Cloud Foundry API routes
+#     -----BEGIN CERTIFICATE-----
+#     ...
+#     -----END CERTIFICATE-----
+
 services:
   - id: team-inference
     name: team-inference

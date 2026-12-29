@@ -1,6 +1,14 @@
 {
   "$schema": "https://raw.githubusercontent.com/jetify-com/devbox/0.17.5/.schema/devbox.schema.json",
-  "packages": ["go@1.26", "cargo@1.98.1", "postgresql@18", "jq@latest", "curl@latest", "socat@latest"],
+  "packages": [
+    "go@1.26",
+    "cargo@1.98.1",
+    "postgresql@18",
+    "jq@latest",
+    "curl@latest",
+    "socat@latest",
+    "vendir@0.46.2"
+  ],
   "env": {"GOTMPDIR": "/dev/shm"},
   "shell": {
     "scripts": {
@@ -8,7 +16,8 @@
       "acceptance": "cd acceptance && go run github.com/onsi/ginkgo/v2/ginkgo --timeout=10m -v",
       "dev": "bash scripts/dev",
       "build": "bash scripts/build",
-      "vendor": "bash scripts/vendor"
+      "vendor": "bash scripts/vendor",
+      "usage-css": "bash scripts/usage-css"
     }
   }
 }

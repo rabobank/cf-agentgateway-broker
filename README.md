@@ -51,6 +51,9 @@ The [deployment guide](cf/README.md) includes prerequisites, configuration,
 migration and verification details. `RUST_MIN_STACK=16777216` is fixed in the
 gateway manifest.
 
+To enable the optional usage dashboard on the broker route, follow the
+[UAA client registration and dashboard setup guide](cf/configuration.md#inference-usage-dashboard).
+
 ## Development
 
 1. `git submodule update --init --recursive`
@@ -58,6 +61,15 @@ gateway manifest.
 3. `devbox run vendor`
 4. `devbox run test`
 5. `devbox run build` (requires Docker)
+
+The broker dashboard uses Tailwind CSS. After changing its HTML or Tailwind
+input under `src/agentgateway-broker/usageui/`, run `devbox run usage-css` and
+include the regenerated `usage.css` in the change. Vendir fetches the pinned
+standalone compiler for the build host and verifies its SHA-256. The release
+build regenerates the stylesheet before Go embeds it, and CI checks that the
+generated file matches the checkout. The deployed broker serves the stylesheet
+itself; it does not need Node.js or a CDN. On NixOS, the CSS build also uses
+the host GCC to locate the glibc loader for the standalone compiler.
 
 The source, Cargo package used for vendoring, and Docker build image are pinned.
 Cargo dependencies are vendored locally; build artifacts and deployment secrets

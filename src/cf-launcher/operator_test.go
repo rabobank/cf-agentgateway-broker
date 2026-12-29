@@ -75,7 +75,7 @@ func TestTeamOAuthOperatorWiresOnlyExplicitToolsAndLoopbackProxy(t *testing.T) {
 func TestOperatorBrokerPreservesConsumerTrustAndRejectsLegacyFields(t *testing.T) {
 	t.Setenv("MANAGEMENT_URL", "")
 	t.Setenv("MANAGEMENT_TRUSTED_CA", "")
-	raw := `{"installation":"lab","auth":{"username":"broker","password":"secret"},"gateway":{"management_url":"http://management.test"},"services":[{"id":"team","name":"team","description":"Team","protocol":"llm","connection":{"url":"https://team.test/v1","trusted_ca":"PEM"},"plans":[]}]}`
+	raw := `{"installation":"lab","auth":{"username":"broker","password":"secret"},"gateway":{"management_url":"http://management.test"},"usage_ui":{"uaa_url":"https://uaa.test","cf_api_url":"https://api.test","redirect_url":"https://broker.test/usage/callback"},"services":[{"id":"team","name":"team","description":"Team","protocol":"llm","connection":{"url":"https://team.test/v1","trusted_ca":"PEM"},"plans":[]}]}`
 	config, err := operatorBroker([]byte(raw), 8123)
 	if err != nil {
 		t.Fatal(err)
@@ -83,6 +83,9 @@ func TestOperatorBrokerPreservesConsumerTrustAndRejectsLegacyFields(t *testing.T
 	data, _ := json.Marshal(config)
 	if !strings.Contains(string(data), `"trusted_ca":"PEM"`) {
 		t.Fatal("offering trust lost")
+	}
+	if got, ok := config["usage_ui"].(json.RawMessage); !ok || !strings.Contains(string(got), `"redirect_url":"https://broker.test/usage/callback"`) {
+		t.Fatal("usage UI configuration was not forwarded")
 	}
 	if _, err := operatorBroker([]byte(strings.Replace(raw, `"installation":"lab"`, `"installation":"lab","unknown":"secret"`, 1)), 8123); err == nil {
 		t.Fatal("unknown operator fields accepted")
