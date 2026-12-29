@@ -65,12 +65,14 @@ func databaseURL() (string, error) {
 func run(ctx context.Context) error {
 	backendRevisions := map[string]string{}
 	inferenceTools := os.Getenv("CAPSULE_INFERENCE_TOOLS") == "true"
+	evidenceUI := false
 	if raw := os.Getenv("AGENTGATEWAY_CONFIG"); raw != "" {
 		var cfg mcpconfig.GatewayOperator
 		if err := mcpconfig.DecodeOperator([]byte(raw), &cfg); err != nil {
 			return err
 		}
 		inferenceTools = cfg.Capsules.InferenceTools
+		evidenceUI = cfg.Capsules.EvidenceUI
 		for _, backend := range cfg.MCP.Backends {
 			backendRevisions[backend.Name] = backend.Revision
 		}
@@ -149,6 +151,9 @@ func run(ctx context.Context) error {
 	mux := http.NewServeMux()
 	mux.Handle("/authorize", plugin.AuthHandler(store))
 	mux.Handle("/authorize-binding", plugin.BindingAuthHandler(store))
+	if evidenceUI {
+		mux.HandleFunc(mcpconfig.EvidenceAPIPath, store.EvidenceHandler(producer))
+	}
 	mux.HandleFunc("/ready", func(w http.ResponseWriter, r *http.Request) {
 		c, cancel := context.WithTimeout(r.Context(), time.Second)
 		defer cancel()

@@ -1,6 +1,7 @@
 package mcpconfig
 
 const ToolProposalHeader = "x-agw-tool-proposal"
+const EvidenceAPIPath = "/internal/evidence"
 
 // InferenceCapsulePolicy attaches the bounded, non-streaming prototype to chat
 // completions. Only metadata from the gateway's verified key identifies the caller.

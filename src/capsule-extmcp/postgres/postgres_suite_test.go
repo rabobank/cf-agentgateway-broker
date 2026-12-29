@@ -23,6 +23,7 @@ import (
 	. "github.com/onsi/gomega"
 	"google.golang.org/protobuf/types/known/structpb"
 	"net"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -198,7 +199,7 @@ var _ = Describe("Durable ledger", func() {
 	It("recovers an inference proposal and its signed dispatch link from the shared ledger", func(ctx SpecContext) {
 		producer, err := plugin.NewProducer(key)
 		Expect(err).NotTo(HaveOccurred())
-		identity := plugin.Identity{Installation: logID, Instance: "fixture"}
+		identity := plugin.Identity{Installation: logID, Instance: "fixture", Space: "fixture-space"}
 		save := func(record plugin.Capsule, body json.RawMessage) plugin.Capsule {
 			GinkgoHelper()
 			sealed, err := producer.Seal(record, body)
@@ -234,6 +235,50 @@ var _ = Describe("Durable ledger", func() {
 		Expect(entries).To(HaveLen(2))
 		Expect(hex.EncodeToString(entries[0].Value)).To(Equal(proposal.ID))
 		Expect(hex.EncodeToString(entries[1].Value)).To(Equal(dispatch.ID))
+
+		query := func(space string) mcpconfig.EvidencePage {
+			GinkgoHelper()
+			w := httptest.NewRecorder()
+			replica.ServeEvidence(w, httptest.NewRequest("GET", mcpconfig.EvidenceAPIPath+"?instance=fixture&space="+space, nil))
+			Expect(w.Code).To(Equal(200), w.Body.String())
+			var page mcpconfig.EvidencePage
+			Expect(json.Unmarshal(w.Body.Bytes(), &page)).To(Succeed())
+			return page
+		}
+		Expect(query("other-space").Items).To(BeEmpty())
+		page := query(identity.Space)
+		Expect(page.Items).To(HaveLen(2))
+		Expect(page.Items[0].Proposal).To(Equal(proposal.ID))
+		Expect(page.Items[1].CallsTotal).To(Equal(2))
+
+		w := httptest.NewRecorder()
+		replica.ServeEvidence(w, httptest.NewRequest("GET", mcpconfig.EvidenceAPIPath+"?instance=fixture&space=fixture-space&record="+dispatch.ID, nil))
+		Expect(w.Code).To(Equal(200), w.Body.String())
+		var report mcpconfig.EvidenceReport
+		Expect(json.Unmarshal(w.Body.Bytes(), &report)).To(Succeed())
+		Expect(report.Records).To(HaveLen(2))
+		Expect(report.Records[0].Envelope).To(Equal(dispatch.Envelope))
+		Expect(report.Records[1].Envelope).To(Equal(proposal.Envelope))
+		By("signing an investigator extract without copying hidden source fields")
+		w = httptest.NewRecorder()
+		replica.EvidenceHandler(producer).ServeHTTP(w, httptest.NewRequest("GET", mcpconfig.EvidenceAPIPath+"?instance=fixture&space=fixture-space&record="+proposal.ID+"&view=disclosure&include=tools&include=identity", nil))
+		Expect(w.Code).To(Equal(200), w.Body.String())
+		var extract mcpconfig.EvidenceArtifact
+		Expect(json.Unmarshal(w.Body.Bytes(), &extract)).To(Succeed())
+		var signed struct {
+			ID         string         `json:"capsule_id"`
+			Disclosure map[string]any `json:"gateway_disclosure_v1"`
+		}
+		Expect(json.Unmarshal(extract.Capsule, &signed)).To(Succeed())
+		Expect(signed.Disclosure).To(Equal(map[string]any{"phase": "observed", "tools": []any{"echo"}}))
+		for _, hidden := range []string{proposal.ID, "fixture-space", "call_echo", logID, "arguments_digest", "service_instance_id"} {
+			Expect(string(extract.Capsule)).NotTo(ContainSubstring(hidden))
+		}
+		_, err = artifact.Verify(artifact.Record{CapsuleID: signed.ID, Capsule: extract.Capsule, ProducerEnvelope: extract.Envelope}, []ed25519.PublicKey{pub})
+		Expect(err).NotTo(HaveOccurred())
+		w = httptest.NewRecorder()
+		replica.ServeEvidence(w, httptest.NewRequest("GET", mcpconfig.EvidenceAPIPath+"?instance=fixture&space=other-space&record="+dispatch.ID, nil))
+		Expect(w.Code).To(Equal(404))
 	})
 	It("authorizes only the live binding account and denies tombstoned instances and bindings", func() {
 		ctx := context.Background()

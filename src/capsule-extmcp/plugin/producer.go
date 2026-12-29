@@ -2,14 +2,29 @@ package plugin
 
 import (
 	"bytes"
+	mcpconfig "cf-mcp-config"
 	"crypto/ed25519"
 	"encoding/json"
 	"encoding/json/jsontext"
 	"errors"
 	emit "github.com/action-state-group/capsule-emit/go"
+	"time"
 )
 
 type SignedProducer struct{ identity emit.SigningIdentity }
+
+// SealDisclosure signs only a scoped projection constructed by the gateway.
+// Do not reuse the source capsule ID, time, effect, or identity as the issuer.
+func (p *SignedProducer) SealDisclosure(id string, fields mcpconfig.Disclosure) (emit.Result, error) {
+	data, err := json.Marshal(fields)
+	if err != nil {
+		return emit.Result{}, err
+	}
+	return emit.Seal(emit.SealInput{Identity: p.identity, Runtime: "agentgateway", Capsule: emit.Input{
+		ActionID: id, ActionType: emit.ActionTypeFYI, Operator: "gateway", Developer: "cf-agentgateway-disclosure@v1", Timestamp: time.Now().UTC(), Provenance: emit.ProvenanceCollector,
+		Extensions: []emit.Extension{{Name: "gateway_disclosure_v1", Value: data}},
+	}})
+}
 
 func NewProducer(key ed25519.PrivateKey) (*SignedProducer, error) {
 	identity, err := emit.NewEd25519SigningIdentity(key)

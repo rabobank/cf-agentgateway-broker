@@ -83,6 +83,7 @@ type CapsuleOperator struct {
 	LogID          string `json:"log_id"`
 	SigningSeed    string `json:"signing_seed"`
 	InferenceTools bool   `json:"inference_tools,omitempty"`
+	EvidenceUI     bool   `json:"evidence_ui,omitempty"`
 	Witness        struct {
 		URL       string `json:"url"`
 		PublicKey string `json:"public_key"`
