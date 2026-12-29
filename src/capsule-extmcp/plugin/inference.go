@@ -11,6 +11,7 @@ import (
 	jsonv2 "encoding/json/v2"
 	"errors"
 	"io"
+	"log"
 	"mime"
 	"regexp"
 	"strings"
@@ -73,16 +74,27 @@ func (p *InferenceProcessor) Process(stream extproc.ExternalProcessor_ProcessSer
 			}}
 			if capture {
 				response.ModeOverride = &mode.ProcessingMode{ResponseBodyMode: mode.ProcessingMode_BUFFERED_PARTIAL}
+			} else if mediaType == "text/event-stream" {
+				logCaptureSkip("event_stream", "unknown")
+			} else {
+				logCaptureSkip("ineligible_response", "unknown")
 			}
 		case *extproc.ProcessingRequest_ResponseBody:
 			body := msg.ResponseBody
 			common := &extproc.CommonResponse{}
-			if capture && body.EndOfStream && len(body.Body) <= maxCaptureBytes {
-				if id := p.observe(stream.Context(), identity, body.Body); id != "" {
-					common.HeaderMutation = &extproc.HeaderMutation{SetHeaders: []*core.HeaderValueOption{{
-						Header:       &core.HeaderValue{Key: mcpconfig.ToolProposalHeader, RawValue: []byte(id)},
-						AppendAction: core.HeaderValueOption_OVERWRITE_IF_EXISTS_OR_ADD,
-					}}}
+			if capture {
+				switch {
+				case !body.EndOfStream || len(body.Body) > maxCaptureBytes:
+					logCaptureSkip("incomplete_or_oversized_body", "unknown")
+				case len(body.Body) > 0:
+					if id := p.observe(stream.Context(), identity, body.Body); id != "" {
+						common.HeaderMutation = &extproc.HeaderMutation{SetHeaders: []*core.HeaderValueOption{{
+							Header:       &core.HeaderValue{Key: mcpconfig.ToolProposalHeader, RawValue: []byte(id)},
+							AppendAction: core.HeaderValueOption_OVERWRITE_IF_EXISTS_OR_ADD,
+						}}}
+					}
+				default:
+					logCaptureSkip("empty_body", "unknown")
 				}
 			}
 			capture = false
@@ -125,6 +137,7 @@ func (p *InferenceProcessor) observe(ctx context.Context, identity Identity, bod
 		} `json:"choices"`
 	}
 	if jsonv2.Unmarshal(body, &response) != nil {
+		logCaptureSkip("invalid_completion", "unknown")
 		return ""
 	}
 	var tools InferenceTools
@@ -134,7 +147,12 @@ func (p *InferenceProcessor) observe(ctx context.Context, identity Identity, bod
 	seen := map[string]bool{}
 	for _, choice := range response.Choices {
 		for _, call := range choice.Message.ToolCalls {
-			if seen[call.ID] || len(seen) >= 32 {
+			if len(seen) >= 32 {
+				logCaptureSkip("too_many_calls", "present")
+				return ""
+			}
+			if call.ID != "" && seen[call.ID] {
+				logCaptureSkip("duplicate_call_id", "present")
 				return ""
 			}
 			seen[call.ID] = true
@@ -149,6 +167,9 @@ func (p *InferenceProcessor) observe(ctx context.Context, identity Identity, bod
 	}
 	if len(tools.Calls) == 0 {
 		return ""
+		if len(seen) > 0 {
+			logCaptureSkip("no_eligible_calls", "present")
+		}
 	}
 	var nonce [16]byte
 	rand.Read(nonce[:])
@@ -157,11 +178,17 @@ func (p *InferenceProcessor) observe(ctx context.Context, identity Identity, bod
 	defer cancel()
 	if p.ledger.persist(ctx, &record, nil) != nil {
 		return ""
+		logCaptureSkip("persistence_error", "present")
 	}
 	return record.ID
 }
 
 func (s *Server) proposalLink(ctx context.Context, req *api.McpRequest, caller Identity, tool string, args json.RawMessage) *ProposalLink {
+// Fixed labels keep operator diagnostics free of response content and identifiers.
+func logCaptureSkip(reason, toolCalls string) {
+	log.Printf("inference tool capsule skipped reason=%s tool_calls=%s", reason, toolCalls)
+}
+
 	var reference string
 	for _, header := range req.Headers {
 		if strings.EqualFold(header.Key, mcpconfig.ToolProposalHeader) {
