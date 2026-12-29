@@ -238,6 +238,9 @@ func (s *Store) Get(ctx context.Context, id string) (plugin.Capsule, error) {
 	var raw []byte
 	var checksum string
 	if err := s.pool.QueryRow(ctx, "SELECT record,checksum FROM agw_capsules WHERE log_id=$1 AND capsule_id=$2", s.logID, id).Scan(&raw, &checksum); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return plugin.Capsule{}, artifact.ErrNotFound
+		}
 		return plugin.Capsule{}, err
 	}
 	var c plugin.Capsule

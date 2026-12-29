@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/action-state-group/capsule-emit/go/artifact"
 	api "github.com/agentgateway/agentgateway/api"
 	core "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	mode "github.com/envoyproxy/go-control-plane/envoy/extensions/filters/http/ext_proc/v3"
@@ -177,7 +178,19 @@ func (s *Server) proposalLink(ctx context.Context, req *api.McpRequest, caller I
 	ctx, cancel := context.WithTimeout(ctx, 750*time.Millisecond)
 	defer cancel()
 	proposal, err := s.repo.Get(ctx, id)
-	if err != nil || proposal.Phase != inferencePhase || proposal.Inference == nil ||
+	if err != nil {
+		switch {
+		case errors.Is(err, artifact.ErrNotFound):
+		case errors.Is(err, context.DeadlineExceeded):
+			log.Print("inference proposal lookup failed reason=deadline")
+		case errors.Is(err, context.Canceled):
+			log.Print("inference proposal lookup failed reason=canceled")
+		default:
+			log.Print("inference proposal lookup failed reason=repository_error")
+		}
+		return nil
+	}
+	if proposal.Phase != inferencePhase || proposal.Inference == nil ||
 		proposal.Identity.Installation != caller.Installation || proposal.Identity.Instance != caller.Instance {
 		return nil
 	}
