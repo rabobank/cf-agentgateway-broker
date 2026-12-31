@@ -25,3 +25,4 @@ cf/gateway.yml
 cf/config-vars
 cf/deploy
 **/__pycache__/
+.cache/capsule-viewer/

@@ -24,11 +24,22 @@ func operatorGateway(raw []byte, port int) (map[string]any, error) {
 		return nil, err
 	}
 	config := map[string]any{"config": map[string]any{"adminAddr": "127.0.0.1:15000", "storage": map[string]any{"mode": "hybrid"}, "database": map[string]any{"url": uri}}, "gateways": map[string]any{"inference": map[string]any{"port": port}, "management": map[string]any{"port": 9090}}, "ui": map[string]any{"gateways": []string{"management"}}}
+	var managementRoutes []any
+	if c.Capsules.EvidenceUI {
+		managementRoutes = append(managementRoutes, map[string]any{
+			"name": "capsule-evidence", "gateways": []string{"management"},
+			"matches":  []any{map[string]any{"path": map[string]any{"exact": mcpconfig.EvidenceAPIPath}}},
+			"backends": []any{map[string]any{"host": "127.0.0.1:50052"}},
+		})
+	}
 	if len(c.LLM.Models) > 0 {
 		if c.LLM.Providers == nil {
 			c.LLM.Providers = []json.RawMessage{}
 		}
 		config["llm"] = map[string]any{"gateways": []string{"inference"}, "providers": c.LLM.Providers, "models": c.LLM.Models, "policies": map[string]any{"apiKey": map[string]any{"mode": "strict", "keys": []any{}}, "authorization": map[string]any{"rules": []string{`(request.method == "GET" && request.path == "/v1/models") || (request.method == "POST" && request.path == "/v1/chat/completions")`}}}}
+		if c.Capsules.InferenceTools {
+			mcpconfig.ConfigureInferenceCapsulePolicies(config["llm"].(map[string]any)["policies"].(map[string]any))
+		}
 	}
 	if len(c.ModelCatalog) > 0 {
 		config["config"].(map[string]any)["modelCatalog"] = []any{map[string]any{"inline": c.ModelCatalog}}
@@ -42,11 +53,11 @@ func operatorGateway(raw []byte, port int) (map[string]any, error) {
 			if err := c.MCP.OAuthUpdates.Validate(); err != nil {
 				return nil, err
 			}
-			config["routes"] = []any{map[string]any{
+			managementRoutes = append(managementRoutes, map[string]any{
 				"name": "mcp-oauth-management", "gateways": []string{"management"},
 				"matches":  []any{map[string]any{"path": map[string]any{"pathPrefix": "/internal/mcp-oauth/"}}},
 				"backends": []any{map[string]any{"host": "127.0.0.1:50053"}},
-			}}
+			})
 		}
 		jwtBackends := false
 		for _, backend := range c.MCP.Backends {
@@ -152,6 +163,9 @@ func operatorGateway(raw []byte, port int) (map[string]any, error) {
 		}
 		config["mcpBackends"] = definitions
 	}
+	if len(managementRoutes) != 0 {
+		config["routes"] = managementRoutes
+	}
 	return config, nil
 }
 
@@ -194,6 +208,7 @@ func operatorBroker(raw []byte, port int) (map[string]any, error) {
 		Services  json.RawMessage `json:"services"`
 		TeamOAuth json.RawMessage `json:"team_oauth,omitempty"`
 		UsageUI   json.RawMessage `json:"usage_ui,omitempty"`
+		Dashboard json.RawMessage `json:"dashboard,omitempty"`
 	}
 	if err := mcpconfig.DecodeOperator(raw, &c); err != nil {
 		return nil, err
@@ -216,8 +231,20 @@ func operatorBroker(raw []byte, port int) (map[string]any, error) {
 	if len(c.TeamOAuth) != 0 {
 		config["team_oauth"] = c.TeamOAuth
 	}
-	if len(c.UsageUI) != 0 {
-		config["usage_ui"] = c.UsageUI
+	if len(c.UsageUI) != 0 && len(c.Dashboard) != 0 {
+		return nil, errors.New("configure dashboard or legacy usage_ui, not both")
+	}
+	if len(c.Dashboard) != 0 {
+		config["dashboard"] = c.Dashboard
+	} else if len(c.UsageUI) != 0 {
+		var legacy map[string]json.RawMessage
+		if err := json.Unmarshal(c.UsageUI, &legacy); err != nil {
+			return nil, mcpconfig.JSONError("usage_ui", err)
+		}
+		if legacy != nil {
+			legacy["llm"] = json.RawMessage(`{"usage":true}`)
+			config["dashboard"] = legacy
+		}
 	}
 	for k, v := range management {
 		config[k] = v

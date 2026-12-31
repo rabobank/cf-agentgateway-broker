@@ -30,3 +30,25 @@ directories:
       url: https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.5/tailwindcss-macos-arm64
       sha256: f3f4f5d1727e2b693b8f1c9a1492b5dd87008c86ea286bee1589cb458e6235fc
       disableUnpack: true
+- path: .cache/capsule-viewer/v0.44.0
+  contents:
+  - path: runtime
+    http:
+      url: https://github.com/action-state-group/capsule-viewer/releases/download/go/v0.44.0/evidence-graph.iife.js
+      sha256: c2ae5517a719cecee50d962defd4d667b6162e50ede1bcbf5ea6b43c7a42d57b
+      disableUnpack: true
+  - path: notice
+    http:
+      url: https://github.com/action-state-group/capsule-viewer/releases/download/go/v0.44.0/NOTICE
+      sha256: fc844f43dc610b795671c61b2015717163da1f084f98c1bb911a355abe369bfe
+      disableUnpack: true
+  - path: third-party
+    http:
+      url: https://github.com/action-state-group/capsule-viewer/releases/download/go/v0.44.0/THIRD_PARTY_NOTICES.md
+      sha256: 35bb6e078d25ac7b4c71a32a1931ddc8d67223bd3b40b339f05afb67c784f9a4
+      disableUnpack: true
+  - path: license
+    http:
+      url: https://raw.githubusercontent.com/action-state-group/capsule-viewer/9fee75ed3c5deb3df87c8085cf7d238be016b546/go/LICENSE
+      sha256: c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4
+      disableUnpack: true

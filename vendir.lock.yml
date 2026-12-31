@@ -16,4 +16,14 @@ directories:
   - http: {}
     path: .
   path: .cache/tailwind/v4.3.5/macos-arm64
+- contents:
+  - http: {}
+    path: runtime
+  - http: {}
+    path: notice
+  - http: {}
+    path: third-party
+  - http: {}
+    path: license
+  path: .cache/capsule-viewer/v0.44.0
 kind: LockConfig

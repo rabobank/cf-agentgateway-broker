@@ -2,6 +2,47 @@
 
 ## Inference usage dashboard
 
+Enable Usage with `dashboard.llm.usage: true`. For the optional Evidence page,
+set `dashboard.llm.evidence: true` in broker
+configuration and `capsules.evidence_ui: true` in gateway configuration.
+The two dashboard switches are independent. If only Evidence is enabled, `/`
+redirects to `/evidence`. To migrate an existing `usage_ui` block, rename it to
+`dashboard` and add `llm: {usage: true}`; the launcher also accepts the old block
+on its own and keeps Usage enabled.
+Keep the gateway's management listener on the broker-only identity route.
+The dashboard checks Cloud Foundry visibility before requesting each page;
+the gateway sidecar scopes the query by installation, instance and space and
+verifies each producer signature using its configured trust key. The broker
+does not connect to the evidence database. The HTML download is a snapshot of
+one page, not an independently verifiable capsule bundle. No browser scripts
+are needed for dashboard navigation, viewing records, or downloading snapshots.
+
+Set `dashboard.llm.interactive_evidence: true` to also offer an interactive report
+for a selected capsule and its linked attempt or proposal, when available in
+the same scope. The release build uses `scripts/evidence-viewer` and Vendir to
+download Action State's prebuilt Capsule Viewer `go/v0.44.0`, verify the pinned
+checksums, and package the runtime and license notices beside the broker binary.
+No Node build is involved. Only the interactive download runs JavaScript. It
+contains signed records, not checkpoint proofs; a recipient still needs a
+trusted producer key to establish whose records they are.
+
+**Investigator extracts.** On an event, choose **Share redacted extract**,
+select fields, preview them and download the JSON. This uses the same live CF
+instance access check as browsing. It is not a separate compliance role or an
+approval workflow. The gateway verifies the scoped source and signs a new FYI
+capsule with `gateway_disclosure_v1`. Only the event phase is mandatory. A
+source capsule ID is optional because it can correlate reports. The file also
+includes issuance metadata and the producer envelope and public key. Use a
+separately trusted producer key to verify the envelope and recompute the new
+capsule ID. The signature covers this statement, not inclusion in a log or
+the completeness of the original record. The original signed HTML download
+and the page snapshot do not apply these redactions.
+
+The deployment retains no original argument values, prompts, completions or
+tool results for recovery. Digests are not ciphertext. The extract is not an
+AAC selective-disclosure presentation: the original records were not sealed
+with per-field disclosures and salts. See the [AAC selective-disclosure draft](https://datatracker.ietf.org/doc/draft-mih-scitt-agent-action-capsule-sel-disc/).
+
 The optional dashboard is served at `/` on the public broker route. The `/v2`
 Open Service Broker API keeps its configured Basic authentication credentials.
 
@@ -55,7 +96,10 @@ Add the following to your private broker operator YAML (see also
 same session key on all broker replicas.
 
 ```yaml
-usage_ui:
+dashboard:
+  llm:
+    usage: true
+    evidence: false
   uaa_url: https://uaa.example.com
   cf_api_url: https://api.example.com
   client_id: agentgateway-usage
@@ -65,7 +109,7 @@ usage_ui:
 ```
 
 If the UAA or CAPI certificates use a private CA that the broker container does
-not trust, add `usage_ui.trusted_ca` as a YAML block scalar containing the CA
+not trust, add `dashboard.trusted_ca` as a YAML block scalar containing the CA
 certificate or bundle in PEM format. This trust applies to the dashboard's
 outbound HTTPS calls. If login succeeds at UAA but the callback cannot establish
 a session, check the broker logs for token exchange status or TLS errors.
@@ -137,6 +181,10 @@ recreation. Missing referenced definitions also fail closed. Do not remove
 definitions while their instances exist. Keep `capsules.log_id` equal to broker
 `installation`; session/signing keys must remain stable across replicas/redeploys.
 Selected-identity capsules attribute selection, not proof of upstream auth.
+
+`capsules.inference_tools` optionally enables the non-streaming tool proposal
+POC. See [inference tool capsules](../docs/inference-tool-capsules.md) for the
+client handoff and the shared-MCP development setup.
 
 ### Native MCP workload audience
 

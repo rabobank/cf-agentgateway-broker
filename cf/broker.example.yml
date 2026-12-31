@@ -6,7 +6,10 @@ gateway:
   management_url: https://agentgateway-management.apps.identity
 
 # Optional: enable the inference usage dashboard at the broker route's root.
-# usage_ui:
+# dashboard:
+#   llm:
+#     usage: true
+#     evidence: false
 #   uaa_url: https://uaa.example.com
 #   cf_api_url: https://api.example.com
 #   client_id: agentgateway-usage

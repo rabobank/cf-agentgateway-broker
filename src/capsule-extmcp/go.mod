@@ -7,6 +7,7 @@ require (
 	github.com/action-state-group/capsule-emit/go v0.5.0
 	github.com/action-state-group/checkpointed-local-log/go v0.3.0
 	github.com/agentgateway/agentgateway/api v0.0.0
+	github.com/envoyproxy/go-control-plane/envoy v1.39.1-0.20261011015143-768570091c12
 	github.com/fxamacker/cbor/v2 v2.9.1
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/onsi/ginkgo/v2 v2.33.1
@@ -19,7 +20,9 @@ require (
 require (
 	github.com/Masterminds/semver/v3 v3.5.0 // indirect
 	github.com/action-state-group/agent-action-capsule/go v0.21.0 // indirect
+	github.com/cncf/xds/go v0.0.0-20260202195803-dba9d589def2 // indirect
 	github.com/datatrails/go-datatrails-merklelog/mmr v0.4.2-0.20250428132117-275103a34a08 // indirect
+	github.com/envoyproxy/protoc-gen-validate v1.3.3 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-task/slim-sprig/v3 v3.0.0 // indirect
 	github.com/golang/protobuf v1.5.4 // indirect

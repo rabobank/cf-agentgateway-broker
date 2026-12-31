@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"sync/atomic"
 	"time"
@@ -144,9 +145,11 @@ func validateMetadata(c plugin.Capsule) error {
 	var payload struct {
 		Gateway struct {
 			plugin.Identity
-			Phase    string   `json:"phase"`
-			Tool     string   `json:"tool"`
-			Backends []string `json:"backends"`
+			Phase     string                 `json:"phase"`
+			Tool      string                 `json:"tool"`
+			Backends  []string               `json:"backends"`
+			Inference *plugin.InferenceTools `json:"inference_tools_v1"`
+			Proposal  *plugin.ProposalLink   `json:"tool_proposal_v1"`
 		} `json:"gateway"`
 		Chain struct {
 			Parent string `json:"parent_capsule_id"`
@@ -162,6 +165,9 @@ func validateMetadata(c plugin.Capsule) error {
 		return artifact.ErrInvalid
 	}
 	if payload.Chain.Parent != c.Parent || !payload.Timestamp.Equal(c.ObservedAt.Truncate(time.Microsecond)) {
+		return artifact.ErrInvalid
+	}
+	if !reflect.DeepEqual(payload.Gateway.Inference, c.Inference) || !reflect.DeepEqual(payload.Gateway.Proposal, c.Proposal) {
 		return artifact.ErrInvalid
 	}
 	return nil
@@ -232,6 +238,9 @@ func (s *Store) Get(ctx context.Context, id string) (plugin.Capsule, error) {
 	var raw []byte
 	var checksum string
 	if err := s.pool.QueryRow(ctx, "SELECT record,checksum FROM agw_capsules WHERE log_id=$1 AND capsule_id=$2", s.logID, id).Scan(&raw, &checksum); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return plugin.Capsule{}, artifact.ErrNotFound
+		}
 		return plugin.Capsule{}, err
 	}
 	var c plugin.Capsule

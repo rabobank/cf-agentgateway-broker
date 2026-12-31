@@ -39,6 +39,26 @@ type Capsule struct {
 	ObservedAt time.Time
 	Bytes      []byte
 	Envelope   []byte
+	Inference  *InferenceTools `json:",omitempty"`
+	Proposal   *ProposalLink   `json:",omitempty"`
+}
+
+type InferenceTools struct {
+	Model      string         `json:"response_model,omitempty"`
+	CallsTotal int            `json:"calls_total,omitempty"` // Absent on capsules written before totals were recorded.
+	Calls      []ToolProposal `json:"calls"`
+}
+
+type ToolProposal struct {
+	ID              string `json:"tool_call_id"`
+	Name            string `json:"name"`
+	ArgumentsDigest string `json:"arguments_digest"`
+}
+
+type ProposalLink struct {
+	CapsuleID string `json:"inference_capsule_id"`
+	CallID    string `json:"tool_call_id"`
+	Match     string `json:"match"`
 }
 
 //counterfeiter:generate . Producer

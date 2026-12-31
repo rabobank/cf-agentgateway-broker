@@ -5,8 +5,9 @@ revision=$(git -C src/agentgateway rev-parse HEAD)
 [[ "$revision" == "$AGENTGATEWAY_REVISION" ]] || { printf 'agentgateway revision does not match scripts/agentgateway-version\n' >&2; exit 1; }
 bash scripts/usage-css
 mkdir -p cf/dist/gateway/bin cf/dist/gateway/lib cf/dist/broker/bin
+bash scripts/evidence-viewer
 pushd src/agentgateway-broker >/dev/null
-CGO_ENABLED=0 go build -trimpath -o ../../cf/dist/broker/bin/broker .
+GOTOOLCHAIN=go1.27.0 CGO_ENABLED=0 go build -trimpath -o ../../cf/dist/broker/bin/broker .
 popd >/dev/null
 pushd src/cf-launcher >/dev/null
 CGO_ENABLED=0 go build -trimpath -o ../../cf/dist/broker/bin/launcher .

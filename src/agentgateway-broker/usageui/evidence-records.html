@@ -1,0 +1,33 @@
+{{define "evidence-records"}}
+<ul class="evidence-list">
+  {{range .Items}}<li class="evidence-card" id="event-{{.ID}}">
+    <article>
+      <div class="event-line"><span class="event-status" data-phase="{{.Phase}}">{{if eq .Phase "observed"}}Proposed{{else if eq .Phase "planned"}}Requested{{else if eq .Phase "confirmed"}}Reported success{{else if eq .Phase "failed"}}Reported error{{else}}{{.Phase}}{{end}}</span>
+      <time datetime="{{.ObservedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.ObservedAt.UTC.Format "02 Jan 2006, 15:04:05 UTC"}}</time></div>
+      <h3 class="mt-3 text-lg font-semibold">{{if .Calls}}{{range $i,$call:=.Calls}}{{if $i}}, {{end}}{{$call.Name}}{{end}}{{else}}{{.Tool}}{{end}}</h3>
+      {{if eq .Phase "observed"}}<p>{{if .CallsTotal}}{{if .Model}}<strong>{{.Model}}</strong>{{else}}The model{{end}} suggested {{.CallsTotal}} tool call{{if ne .CallsTotal 1}}s{{end}}.{{else}}{{len .Calls}} tool call{{if ne (len .Calls) 1}}s{{end}} listed{{if .Model}} for <strong>{{.Model}}</strong>{{end}}.{{end}} This does not establish execution.</p>
+      {{else if eq .Phase "planned"}}<p>The gateway received a tool request. This record alone does not confirm delivery.</p>
+      {{else if eq .Phase "confirmed"}}<p>The tool returned a result without an error flag.</p>
+      {{else if eq .Phase "failed"}}<p>The tool reported an error. Review the linked request before retrying.</p>{{end}}
+      {{if .Backends}}<p>Target: {{range .Backends}}<strong>{{.}}</strong> {{end}}</p>{{end}}
+      {{if .AuthMethod}}<p>Selected authentication: {{.AuthMethod}}</p>{{end}}
+      {{if .Match}}<p class="event-match" data-match="{{.Match}}">{{if eq .Match "exact"}}The requested tool and arguments matched the proposal.{{else if eq .Match "different"}}Review needed: the tool name or arguments differed from the proposal.{{else}}The gateway could not compare arguments.{{end}}</p>{{end}}
+      {{if .CallsTotal}}<p class="text-sm text-slate-600">{{len .Calls}} of {{.CallsTotal}} tool calls listed</p>{{end}}
+      <details class="proof-details"><summary>Technical identifiers and digests</summary>
+        <dl><dt>Capsule ID</dt><dd><code>{{.ID}}</code></dd>
+          {{if .Proposal}}<dt>Proposal capsule</dt><dd><code>{{.Proposal}}</code> · {{.CallID}} ({{.Match}})</dd>{{end}}
+          {{if .Parent}}<dt>Attempt capsule</dt><dd><code>{{.Parent}}</code></dd>{{end}}
+          {{if .Binding}}<dt>Binding ID</dt><dd><code>{{.Binding}}</code></dd>{{end}}
+          {{if .InputDigest}}<dt>Request digest</dt><dd><code>{{.InputDigest}}</code></dd>{{end}}
+          {{if .OutputDigest}}<dt>Result digest</dt><dd><code>{{.OutputDigest}}</code></dd>{{end}}
+          {{range .Calls}}<dt>{{.Name}} · {{.ID}} · arguments digest</dt><dd><code>{{.ArgumentsDigest}}</code></dd>{{end}}
+        </dl>
+      </details>
+      {{if not $.Snapshot}}<div class="event-actions">
+        <a class="action-primary" href="/evidence?instance={{$.Selected}}&amp;share={{.ID}}">Share redacted extract</a>
+        {{if $.Interactive}}<a class="action-secondary" href="/evidence?instance={{$.Selected}}&amp;record={{.ID}}&amp;download=interactive">Download original + linked records · HTML</a>{{end}}
+      </div>{{end}}
+    </article>
+  </li>{{else}}<li class="review-note">No matching records. Try clearing the filters. Ordinary chat and streamed responses do not produce proposal records.</li>{{end}}
+</ul>
+{{end}}

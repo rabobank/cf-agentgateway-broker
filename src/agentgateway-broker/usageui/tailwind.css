@@ -1,5 +1,5 @@
 @import "tailwindcss" source(none);
-@source "./index.html";
+@source "./*.html";
 
 @layer components {
   .action-primary {
@@ -64,14 +64,41 @@
     @apply min-h-8 w-full min-w-24 rounded-md border border-slate-300 bg-white px-2 py-1.5 placeholder:text-slate-500;
   }
 
-  .tooltip-trigger {
-    @apply cursor-help text-left underline decoration-dotted decoration-slate-400 underline-offset-4;
-  }
-
-  .tooltip {
-    @apply fixed inset-auto m-0 max-w-[calc(100vw-1rem)] rounded-md border-0 bg-slate-900 px-2.5 py-1.5 text-left text-xs font-medium text-white shadow-lg;
-    overflow-wrap: anywhere;
-  }
+  .dashboard-header { @apply mb-6 flex flex-wrap items-center gap-4 border-b border-slate-200 pb-4; }
+  .dashboard-header form { @apply ml-auto; }
+  .dashboard-brand { @apply font-semibold; }
+  .desktop-nav { @apply hidden gap-4 sm:flex; }
+  .mobile-nav { @apply sm:hidden; }
+  .mobile-nav nav { @apply mt-2 grid gap-2; }
+  .dashboard-header a[aria-current="page"] { @apply font-semibold text-blue-800 underline; }
+  .cell-details summary, .mobile-nav summary, .evidence-card summary { @apply cursor-pointer; }
+  .cell-details small { @apply block text-slate-600; overflow-wrap: anywhere; }
+  .evidence-link { @apply block text-sm text-blue-800 underline; }
+  .evidence-select { @apply min-w-0 max-w-full rounded-md border border-slate-300 bg-white px-2 py-2; }
+  .review-bar, .event-line, .event-actions { @apply flex flex-wrap items-center justify-between gap-3; }
+  .review-bar { @apply mt-8 mb-2; }
+  .review-filters { @apply mt-6 grid items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_auto]; }
+  .review-filters label { @apply grid min-w-0 gap-1 text-sm font-medium text-slate-700; }
+  .review-counts { @apply my-4 grid grid-cols-2 gap-3 sm:grid-cols-4; }
+  .review-counts div { @apply rounded-lg border border-slate-200 bg-white px-4 py-3; }
+  .review-counts dt, .event-line time { @apply text-sm text-slate-600; }
+  .review-counts dd { @apply mt-1 text-2xl font-semibold tabular-nums; }
+  .review-note { @apply my-4 rounded-lg border border-blue-100 bg-blue-50 p-4 text-sm text-blue-950; }
+  .review-note summary, .proof-details summary { @apply cursor-pointer font-medium; }
+  .review-note p, .proof-details dl { @apply mt-2; }
+  .event-status { @apply rounded-md bg-blue-50 px-2 py-1 text-sm font-semibold text-blue-900; }
+  .event-status[data-phase="confirmed"] { @apply bg-green-50 text-green-900; }
+  .event-status[data-phase="failed"], .event-match[data-match="different"] { @apply bg-red-50 text-red-900; }
+  .event-match { @apply mt-2 rounded-md bg-slate-50 p-3 text-sm; }
+  .event-actions { @apply mt-4 justify-start border-t border-slate-200 pt-4; }
+  .proof-details { @apply mt-4 text-sm text-slate-700; }
+  .share-fields { @apply my-5 grid gap-3; }
+  .share-fields legend { @apply mb-2 font-semibold; }
+  .share-fields input { @apply mr-2 size-4; }
+  .share-preview { @apply my-4 grid gap-1 rounded-lg bg-slate-50 p-4 sm:grid-cols-[10rem_1fr]; }
+  .evidence-list { @apply my-4 grid grid-cols-1 gap-3; }
+  .evidence-card { @apply min-w-0 rounded-xl border border-slate-200 bg-white p-5; overflow-wrap: anywhere; }
+  .evidence-card dd { @apply mb-2 text-sm text-slate-600; overflow-wrap: anywhere; }
 
   .usage-table progress {
     @apply mt-1 block h-2.5 w-full min-w-24 appearance-none overflow-hidden rounded-full border-0 bg-slate-200;

@@ -52,7 +52,7 @@ type Config struct {
 	InferencePlans        []InferencePlan     `json:"inference_plans"`
 	MCPServers            []mcpconfig.Backend `json:"mcp_servers,omitempty"`
 	TeamOAuth             *teamOAuthBroker    `json:"team_oauth,omitempty"`
-	UsageUI               *usageUIConfig      `json:"usage_ui,omitempty"`
+	Dashboard             *usageUIConfig      `json:"dashboard,omitempty"`
 }
 
 type InferencePlan struct {
@@ -285,15 +285,15 @@ func newBroker(c Config) (*Broker, error) {
 		trustedCA = string(pem)
 	}
 	b := &Broker{cfg: c, client: &http.Client{Timeout: 15 * time.Second, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, trustedCA: trustedCA}
-	if c.UsageUI != nil {
+	if c.Dashboard != nil && (c.Dashboard.LLM.Usage || c.Dashboard.LLM.Evidence || c.Dashboard.LLM.InteractiveEvidence) {
 		// UAA and CAPI must never receive the gateway management client identity.
-		publicTransport, err := c.UsageUI.publicTransport(transport)
+		publicTransport, err := c.Dashboard.publicTransport(transport)
 		if err != nil {
 			return nil, err
 		}
 		publicClient := *b.client
 		publicClient.Transport = publicTransport
-		b.usageUI, err = newUsageUI(*c.UsageUI, &publicClient)
+		b.usageUI, err = newUsageUI(*c.Dashboard, &publicClient)
 		if err != nil {
 			return nil, err
 		}

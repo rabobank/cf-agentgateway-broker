@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gateway evidence snapshot</title>
+</head>
+<body>
+<main>
+  <h1>Gateway evidence snapshot</h1>
+  <p>Service instance: {{.InstanceName}} ({{.Selected}})</p>
+  <p>This page summarizes records whose producer signatures the gateway checked. It does not contain signed capsule bytes or checkpoint proofs for independent verification.</p>
+  {{template "evidence-records" .}}
+</main>
+</body>
+</html>

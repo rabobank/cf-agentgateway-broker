@@ -5,14 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Inference usage</title>
   <link rel="stylesheet" href="/usage/assets/usage.css">
-  <script defer src="/usage/assets/usage.js"></script>
 </head>
 <body class="min-h-dvh bg-slate-50 font-sans text-slate-900">
   <main class="mx-auto max-w-7xl px-4 py-8 sm:px-8">
-    <header class="flex flex-wrap items-center justify-between gap-4">
-      <h1 class="text-3xl font-semibold tracking-tight">Inference usage</h1>
-      {{if .SignedIn}}<form method="post" action="/usage/logout"><button class="action-secondary">Sign out</button></form>{{end}}
-    </header>
+    {{template "dashboard-nav" .}}
+    <h1 class="text-3xl font-semibold tracking-tight">Inference usage</h1>
     {{if .Message}}<div role="alert" class="mt-4 rounded-lg border border-red-200 bg-red-50 p-4 text-red-900"><p>{{.Message}}</p>{{if .Retry}}<a class="mt-2 inline-block font-medium underline" href="{{.Retry}}">Try again</a>{{end}}</div>{{end}}
     {{if not .SignedIn}}
     <p class="mt-4 mb-5 text-slate-600">Sign in with Cloud Foundry to see current usage for your inference service instances.</p>
@@ -43,9 +40,10 @@
           <tbody>
             {{range $row, $cells := .Table.Rows}}<tr>{{range $i, $cell := $cells}}
               {{if eq $i 0}}<th scope="row">{{else}}<td{{if (index $.Table.Columns $i).Numeric}} class="numeric"{{end}}>{{end}}
-              {{if $cell.Tooltip}}<button type="button" class="tooltip-trigger" aria-describedby="tip-{{$row}}-{{$i}}">{{end}}
-              {{if $cell.Datetime}}<time datetime="{{$cell.Datetime}}" data-window-end>{{$cell.Text}}</time>{{else if $cell.Text}}{{$cell.Text}}{{else}}—{{end}}
-              {{if $cell.Tooltip}}</button><span class="tooltip" id="tip-{{$row}}-{{$i}}" role="tooltip" popover="manual">{{$cell.Tooltip}}</span>{{end}}
+              {{if $cell.Tooltip}}<details class="cell-details"><summary>{{end}}
+              {{if $cell.Datetime}}<time datetime="{{$cell.Datetime}}">{{$cell.Text}}</time>{{else if $cell.Text}}{{$cell.Text}}{{else}}—{{end}}
+              {{if $cell.Tooltip}}</summary><small>{{$cell.Tooltip}}</small></details>{{end}}
+              {{if and $.Evidence (eq $i 0)}}<a class="evidence-link" href="/evidence?instance={{$cell.Detail}}">View evidence</a>{{end}}
               {{if $cell.Meter}}<progress class="{{$cell.Tone}}" value="{{$cell.Meter}}" max="100" aria-label="Budget used" aria-valuetext="{{$cell.Text}}"></progress>{{end}}
               {{if eq $i 0}}</th>{{else}}</td>{{end}}
             {{end}}</tr>
