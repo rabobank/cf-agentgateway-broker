@@ -26,6 +26,7 @@
       </details>
       {{if not $.Snapshot}}<div class="event-actions">
         <a class="action-primary" href="/evidence?instance={{$.Selected}}&amp;share={{.ID}}">Share redacted extract</a>
+        {{if and $.Custodian .OriginalExpiry}}<a class="action-secondary" href="/evidence?instance={{$.Selected}}&amp;record={{.ID}}&amp;download=encrypted">Download encrypted capture · Open offline</a>{{end}}
         {{if $.Interactive}}<a class="action-secondary" href="/evidence?instance={{$.Selected}}&amp;record={{.ID}}&amp;download=interactive">Download original + linked records · HTML</a>{{end}}
       </div>{{end}}
     </article>

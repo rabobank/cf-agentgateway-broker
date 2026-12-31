@@ -65,6 +65,7 @@ type usageUIConfig struct {
 }
 
 type llmDashboardConfig struct {
+	CustodianViewer     bool `json:"custodian_viewer,omitempty"`
 	Usage               bool `json:"usage,omitempty"`
 	Evidence            bool `json:"evidence,omitempty"`
 	InteractiveEvidence bool `json:"interactive_evidence,omitempty"`
@@ -102,6 +103,9 @@ type usageUI struct {
 }
 
 func newUsageUI(cfg usageUIConfig, client *http.Client) (*usageUI, error) {
+	if cfg.LLM.CustodianViewer && !cfg.LLM.Evidence {
+		return nil, errors.New("dashboard.llm.custodian_viewer requires dashboard.llm.evidence")
+	}
 	for _, field := range []struct{ name, value, path string }{
 		{"uaa_url", cfg.UAAURL, ""}, {"cf_api_url", cfg.CFAPIURL, ""},
 		{"redirect_url", cfg.RedirectURL, usageCallbackPath},

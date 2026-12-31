@@ -24,6 +24,7 @@ type evidencePage struct {
 	InstanceName                             string
 	Items                                    []mcpconfig.EvidenceItem
 	Interactive                              bool
+	Custodian                                bool
 	Snapshot                                 bool
 	Phase, Tool                              string
 	Proposals, Attempts, Successes, Failures int
@@ -39,6 +40,7 @@ func (b *Broker) evidenceDashboard(w http.ResponseWriter, r *http.Request) {
 	status := http.StatusOK
 	export := false
 	var interactive string
+	var custodian []byte
 	var disclosure *mcpconfig.EvidenceArtifact
 	defer func() {
 		if disclosure != nil {
@@ -48,6 +50,11 @@ func (b *Broker) evidenceDashboard(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if custodian != nil {
+			w.Header().Set("Content-Disposition", `attachment; filename="encrypted-capture.html"`)
+			_, _ = w.Write(custodian)
+			return
+		}
 		if interactive != "" {
 			// The upstream emitter adds a hash-pinned CSP to the downloaded
 			// document. Keep the dashboard's script-free CSP on live pages.
@@ -107,6 +114,30 @@ func (b *Broker) evidenceDashboard(w http.ResponseWriter, r *http.Request) {
 	params := url.Values{"instance": {page.Selected}, "space": {instance.Relationships.Space.Data.GUID}}
 	page.InstanceName = instance.Name
 	page.Interactive = b.usageUI.viewerRuntime != nil
+	page.Custodian = b.usageUI.cfg.LLM.CustodianViewer
+	if q.Get("download") == "encrypted" {
+		id := q.Get("record")
+		if !page.Custodian || !evidenceRecordID.MatchString(id) {
+			status = http.StatusNotFound
+			page.Message = "Capture unavailable."
+			return
+		}
+		params.Set("record", id)
+		params.Set("view", "encrypted")
+		var capture mcpconfig.EncryptedCapture
+		api := strings.TrimRight(b.cfg.ManagementURL, "/") + mcpconfig.EvidenceAPIPath + "?" + params.Encode()
+		if err := b.managementURL(ctx, http.MethodGet, "capsule.encrypted", "", api, nil, &capture); err != nil || capture.ID != id {
+			status = http.StatusNotFound
+			page.Message = "Capture unavailable. It may have expired or been removed."
+			return
+		}
+		custodian, err = renderCustodian(capture)
+		if err != nil {
+			status = http.StatusBadGateway
+			page.Message = "Could not prepare the offline viewer."
+		}
+		return
+	}
 	if q.Has("share") {
 		id := q.Get("share")
 		if !evidenceRecordID.MatchString(id) {
