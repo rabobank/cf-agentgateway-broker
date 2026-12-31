@@ -40,7 +40,7 @@ func configureInferenceCapsules(config map[string]any) error {
 		remove, _ := modifier["remove"].([]string)
 		modifier["remove"] = append(remove, mcpconfig.ToolProposalHeader)
 	}
-	config["llm"].(map[string]any)["policies"].(map[string]any)["extProc"] = mcpconfig.InferenceCapsulePolicy()
+	mcpconfig.ConfigureInferenceCapsulePolicies(config["llm"].(map[string]any)["policies"].(map[string]any))
 	return nil
 }
 

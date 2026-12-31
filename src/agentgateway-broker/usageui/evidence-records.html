@@ -5,7 +5,7 @@
       <div class="event-line"><span class="event-status" data-phase="{{.Phase}}">{{if eq .Phase "observed"}}Proposed{{else if eq .Phase "planned"}}Requested{{else if eq .Phase "confirmed"}}Reported success{{else if eq .Phase "failed"}}Reported error{{else}}{{.Phase}}{{end}}</span>
       <time datetime="{{.ObservedAt.Format "2006-01-02T15:04:05Z07:00"}}">{{.ObservedAt.UTC.Format "02 Jan 2006, 15:04:05 UTC"}}</time></div>
       <h3 class="mt-3 text-lg font-semibold">{{if .Calls}}{{range $i,$call:=.Calls}}{{if $i}}, {{end}}{{$call.Name}}{{end}}{{else}}{{.Tool}}{{end}}</h3>
-      {{if eq .Phase "observed"}}<p>{{if .Model}}<strong>{{.Model}}</strong>{{else}}The model{{end}} suggested {{len .Calls}} tool call{{if ne (len .Calls) 1}}s{{end}}. This does not establish execution.</p>
+      {{if eq .Phase "observed"}}<p>{{if .CallsTotal}}{{if .Model}}<strong>{{.Model}}</strong>{{else}}The model{{end}} suggested {{.CallsTotal}} tool call{{if ne .CallsTotal 1}}s{{end}}.{{else}}{{len .Calls}} tool call{{if ne (len .Calls) 1}}s{{end}} listed{{if .Model}} for <strong>{{.Model}}</strong>{{end}}.{{end}} This does not establish execution.</p>
       {{else if eq .Phase "planned"}}<p>The gateway received a tool request. This record alone does not confirm delivery.</p>
       {{else if eq .Phase "confirmed"}}<p>The tool returned a result without an error flag.</p>
       {{else if eq .Phase "failed"}}<p>The tool reported an error. Review the linked request before retrying.</p>{{end}}

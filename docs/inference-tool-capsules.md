@@ -56,7 +56,7 @@ installation and instance, and compares the resolved tool name and arguments.
 `exact` means both matched. A different tool name returns `different` without
 comparing arguments; differing argument digests also return `different`.
 `unavailable` means the tool name matched but the arguments could not be
-compared. Absent, invalid, cross-instance, or unavailable references produce no
+compared. Absent, invalid, cross-instance, or unresolvable references produce no
 link; repository faults are logged without the supplied reference. A link is
 an audit statement; it is neither authorization nor
 proof that the proposal caused an action. The planned record can exist without
@@ -68,8 +68,10 @@ MCP arguments compare as `{}`. The sidecar inspects the bounded completion body,
 but the ledger does not retain prompts, completions, raw arguments, or credentials.
 
 Capture is off by default and best effort. SSE is not inspected, even when it
-contains tool calls. Other skipped cases include compressed or incomplete
-responses, bodies over 1 MiB, invalid JSON, duplicate call IDs, more than 32
+contains tool calls. The gateway decompresses supported upstream encodings for
+eligible non-streaming completions before the processor sees the body. The
+processor skips bodies that are still encoded, incomplete, over 1 MiB, or invalid
+JSON, and responses with duplicate call IDs, more than 32
 calls, and responses with no eligible function calls. Skip logs distinguish
 known tool-bearing responses from cases where tool presence is unknown;
 ordinary completions without tool calls are not logged as misses. Absence of a
@@ -80,7 +82,9 @@ a captured response. The sidecar starts a 750 ms context deadline before
 sealing for the persistence attempt; this is not an end-to-end response bound.
 If the save reports an error, the sidecar omits the header, even though the
 database might already have committed. The pinned gateway can fall open when
-sending request headers to the processor fails; it has no response-side
+sending request headers to the processor fails. An independent gateway response
+transformation strips upstream `X-Agw-Tool-Proposal` values before the processor
+can add its own, including when capture falls open. The gateway has no response-side
 fail-open, so a processor failure after the request phase can fail the chat
 response. The header and signed record attest gateway observation. Local and
 provider-hosted tools are outside the MCP hook.

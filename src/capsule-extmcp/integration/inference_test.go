@@ -95,7 +95,9 @@ var _ = Describe("Inference tool proposal capsules", func() {
 			return port
 		}
 		port := free()
-		policy := mcpconfig.InferenceCapsulePolicy()
+		policies := map[string]any{"apiKey": map[string]any{"mode": "strict", "keys": []any{map[string]any{"key": "fixture-api-key", "metadata": map[string]string{"cf.agentgateway-broker/installation": identity.Installation, "cf.agentgateway-broker/instance": identity.Instance, "cf.agentgateway-broker/org": identity.Org, "cf.agentgateway-broker/space": identity.Space}}}}}
+		mcpconfig.ConfigureInferenceCapsulePolicies(policies)
+		policy := policies["extProc"].(map[string]any)
 		policy["conditional"].([]any)[0].(map[string]any)["host"] = listener.Addr().String()
 		config := map[string]any{
 			"config":   map[string]any{"adminAddr": fmt.Sprintf("127.0.0.1:%d", free()), "readinessAddr": fmt.Sprintf("127.0.0.1:%d", free()), "statsAddr": fmt.Sprintf("127.0.0.1:%d", free()), "session": map[string]string{"key": strings.Repeat("34", 32)}},
@@ -103,7 +105,7 @@ var _ = Describe("Inference tool proposal capsules", func() {
 			"llm": map[string]any{
 				"gateways": []string{"inference"},
 				"models":   []any{map[string]any{"name": "fixture-model", "provider": "openAI", "params": map[string]string{"baseUrl": model.URL + "/v1", "apiKey": "provider-key"}}},
-				"policies": map[string]any{"extProc": policy, "apiKey": map[string]any{"mode": "strict", "keys": []any{map[string]any{"key": "fixture-api-key", "metadata": map[string]string{"cf.agentgateway-broker/installation": identity.Installation, "cf.agentgateway-broker/instance": identity.Instance, "cf.agentgateway-broker/org": identity.Org, "cf.agentgateway-broker/space": identity.Space}}}}},
+				"policies": policies,
 			},
 			"mcp": map[string]any{
 				"gateways": []string{"inference"},
@@ -220,5 +222,13 @@ var _ = Describe("Inference tool proposal capsules", func() {
 		_, unrelated := repo.SaveArgsForCall(5)
 		Expect(unrelated.Identity).To(Equal(other))
 		Expect(unrelated.Proposal).To(BeNil())
+
+		By("keeping response header sanitation active when the processor is unavailable")
+		saved := repo.SaveCallCount()
+		grpcServer.Stop()
+		headers, body = post("/v1/chat/completions", `{"model":"fixture-model","messages":[{"role":"user","content":"hi"}]}`, "")
+		Expect(body).To(ContainSubstring(`"id":"call_echo"`))
+		Expect(headers.Values(mcpconfig.ToolProposalHeader)).To(BeEmpty())
+		Expect(repo.SaveCallCount()).To(Equal(saved))
 	}, NodeTimeout(90*time.Second))
 })
