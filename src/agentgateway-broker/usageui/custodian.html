@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; script-src 'sha256-{{.Hash}}' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Encrypted capture · Agentgateway</title>
+<style>
+body{font:1rem/1.55 system-ui,sans-serif;background:#f1f5f9;color:#0f172a;margin:0}main{max-width:44rem;margin:3rem auto;padding:1.5rem;background:white;border-radius:1rem;overflow-wrap:anywhere}label{display:block;font-weight:600;margin:1rem 0 .25rem}input,button{font:inherit;padding:.55rem;border:1px solid #94a3b8;border-radius:.4rem;max-width:100%;box-sizing:border-box}input{width:100%}button{margin:1rem .5rem 0 0;cursor:pointer}#unlock{background:#1d4ed8;color:white}pre{white-space:pre-wrap;background:#f1f5f9;padding:1rem}pre:empty{display:none}small{color:#475569}
+</style></head><body><main>
+<small>Agentgateway · Offline custodian viewer</small>
+<h1>Unlock encrypted capture</h1>
+<p>{{.Kind}} · <code>{{.ID}}</code></p>
+<p>Use a trusted copy of this file. Your private key stays in this browser. No server connection is required. Treat the unlocked content as confidential.</p>
+<label for="file">Choose your age identity file</label><input id="file" type="file" autocomplete="off">
+<label for="identity">Or paste the AGE-SECRET-KEY line</label><input type="password" id="identity" autocomplete="off" spellcheck="false">
+<button id="unlock" type="button">Unlock locally</button><button id="clear" type="button">Clear and lock</button>
+<p id="status" role="status" aria-live="polite">Locked</p><pre id="payload"></pre>
+<small>This file holds an encrypted copy independent of gateway expiry. The viewer checks its digest and event ID; it does not independently authenticate the gateway. Close this tab when finished.</small>
+</main>
+<script type="application/json" id="capture">{{.Data}}</script>
+<div hidden id="wasm">{{.WASM}}</div>
+<script>{{.Script}}</script>
+</body></html>

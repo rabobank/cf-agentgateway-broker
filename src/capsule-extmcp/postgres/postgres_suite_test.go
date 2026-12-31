@@ -138,6 +138,18 @@ var _ = Describe("Durable ledger", func() {
 		Expect(record.Identity.Instance).To(Equal("one"))
 		Expect(record.EncryptedOriginal).To(BeEmpty())
 		Expect(record.Retention.CiphertextDigest).To(Equal(plugin.OriginalDigest(ciphertext)))
+		download := func(instance string) *httptest.ResponseRecorder {
+			w := httptest.NewRecorder()
+			replica.ServeEvidence(w, httptest.NewRequest("GET", mcpconfig.EvidenceAPIPath+"?instance="+instance+"&space=lab&view=encrypted&record="+id, nil))
+			return w
+		}
+		Expect(download("other").Code).To(Equal(404))
+		w := download("one")
+		Expect(w.Code).To(Equal(200))
+		var capture mcpconfig.EncryptedCapture
+		Expect(json.Unmarshal(w.Body.Bytes(), &capture)).To(Succeed())
+		Expect(capture.Ciphertext).To(Equal(ciphertext))
+		Expect(capture.ActionID).NotTo(BeEmpty())
 		Expect(string(record.Bytes)).NotTo(ContainSubstring("private fixture"))
 		Expect(string(ciphertext)).NotTo(ContainSubstring("private fixture"))
 		reader, err := age.Decrypt(bytes.NewReader(ciphertext), custodian)
@@ -150,6 +162,7 @@ var _ = Describe("Durable ledger", func() {
 		updated, err := pool.Exec(ctx, `UPDATE agw_capsule_originals SET expires_at=now() WHERE log_id=$1`, logID)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(updated.RowsAffected()).To(Equal(int64(1)))
+		Expect(download("one").Code).To(Equal(404))
 		Expect(replica.PurgeExpiredOriginals(ctx)).To(Succeed())
 		Expect(pool.QueryRow(ctx, `SELECT count(*) FROM agw_capsule_originals WHERE log_id=$1`, logID).Scan(&count)).To(Succeed())
 		Expect(count).To(BeZero())

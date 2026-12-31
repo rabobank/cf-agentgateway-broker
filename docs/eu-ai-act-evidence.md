@@ -53,6 +53,17 @@ no plaintext access. Expiry runs on sidecar startup and hourly per log, even
 after capture is disabled. Outages delay deletion; backups require their own
 retention policy. Changing the recipient affects future captures only.
 
+For an offline browser review, set `dashboard.llm.custodian_viewer: true` on
+the broker alongside `dashboard.llm.evidence`. This allows users with the
+existing instance visibility to download an encrypted copy of a single
+unexpired capture. Choose **Download encrypted capture**, open the trusted
+HTML locally and choose an age X25519 identity file or paste its private key
+line. The Go WebAssembly viewer runs offline; the key is never a form field
+sent to the broker. Use **Clear and lock** and close the tab when done.
+Browser extensions and clipboard tools may still have access. Downloads do
+not expire with the server copy. Keep them under custodian controls. The
+viewer checks the digest and event ID, not independent signer trust.
+
 For a controlled recovery test, a database custodian retrieves the ciphertext
 for a permitted, unexpired log/record pair. Verify the original signed capsule
 and compare its ciphertext digest before decrypting offline with the matching

@@ -64,6 +64,29 @@ func (s *Store) serveEvidence(w http.ResponseWriter, r *http.Request, producer *
 			http.Error(w, "Invalid capsule ID.", http.StatusBadRequest)
 			return
 		}
+		if q.Get("view") == "encrypted" {
+			c, err := s.Get(ctx, id)
+			if err != nil || !inEvidenceScope(c, s.logID, instance, space) || c.Retention == nil || !c.Retention.ExpiresAt.After(time.Now()) {
+				http.Error(w, "Capture unavailable.", http.StatusNotFound)
+				return
+			}
+			var data []byte
+			err = s.pool.QueryRow(ctx, `SELECT ciphertext FROM agw_capsule_originals WHERE log_id=$1 AND capsule_id=$2 AND expires_at>now()`, s.logID, id).Scan(&data)
+			if err != nil || plugin.OriginalDigest(data) != c.Retention.CiphertextDigest {
+				http.Error(w, "Capture unavailable.", http.StatusNotFound)
+				return
+			}
+			var signed struct {
+				ActionID string `json:"action_id"`
+			}
+			if json.Unmarshal(c.Bytes, &signed) != nil || signed.ActionID == "" {
+				http.Error(w, "Capture unavailable.", http.StatusNotFound)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(mcpconfig.EncryptedCapture{ID: c.ID, ActionID: signed.ActionID, Kind: c.Retention.Kind, Digest: c.Retention.CiphertextDigest, Ciphertext: data})
+			return
+		}
 		if q.Get("view") == "preview" || q.Get("view") == "disclosure" {
 			c, err := s.Get(ctx, id)
 			if err != nil || !inEvidenceScope(c, s.logID, instance, space) {

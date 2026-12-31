@@ -285,7 +285,7 @@ func newBroker(c Config) (*Broker, error) {
 		trustedCA = string(pem)
 	}
 	b := &Broker{cfg: c, client: &http.Client{Timeout: 15 * time.Second, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, trustedCA: trustedCA}
-	if c.Dashboard != nil && (c.Dashboard.LLM.Usage || c.Dashboard.LLM.Evidence || c.Dashboard.LLM.InteractiveEvidence) {
+	if c.Dashboard != nil && (c.Dashboard.LLM.Usage || c.Dashboard.LLM.Evidence || c.Dashboard.LLM.InteractiveEvidence || c.Dashboard.LLM.CustodianViewer) {
 		// UAA and CAPI must never receive the gateway management client identity.
 		publicTransport, err := c.Dashboard.publicTransport(transport)
 		if err != nil {

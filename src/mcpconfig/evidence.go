@@ -9,6 +9,14 @@ type EvidenceReport struct {
 	Records []EvidenceArtifact `json:"records"`
 }
 
+type EncryptedCapture struct {
+	ID         string `json:"capsule_id"`
+	ActionID   string `json:"action_id"`
+	Kind       string `json:"kind"`
+	Digest     string `json:"ciphertext_sha256"`
+	Ciphertext []byte `json:"ciphertext"`
+}
+
 type EvidenceArtifact struct {
 	Capsule  json.RawMessage `json:"capsule"`
 	Envelope []byte          `json:"envelope"`

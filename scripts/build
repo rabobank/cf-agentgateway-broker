@@ -6,6 +6,7 @@ revision=$(git -C src/agentgateway rev-parse HEAD)
 bash scripts/usage-css
 mkdir -p cf/dist/gateway/bin cf/dist/gateway/lib cf/dist/broker/bin
 bash scripts/evidence-viewer
+bash scripts/custodian-viewer
 pushd src/agentgateway-broker >/dev/null
 GOTOOLCHAIN=go1.27.0 CGO_ENABLED=0 go build -trimpath -o ../../cf/dist/broker/bin/broker .
 popd >/dev/null

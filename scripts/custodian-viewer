@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+out="$PWD/cf/dist/broker/bin/custodian"
+mkdir -p "$out"
+export GOTOOLCHAIN=go1.27.0
+GOOS=js GOARCH=wasm CGO_ENABLED=0 go -C src/capsule-extmcp build -trimpath -ldflags='-s -w' -o "$out/age.wasm" ./cmd/custodian
+root=$(go -C src/capsule-extmcp env GOROOT)
+install -m 0644 "$root/lib/wasm/wasm_exec.js" "$root/LICENSE" "$out/"
