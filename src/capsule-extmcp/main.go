@@ -66,6 +66,7 @@ func run(ctx context.Context) error {
 	backendRevisions := map[string]string{}
 	inferenceTools := os.Getenv("CAPSULE_INFERENCE_TOOLS") == "true"
 	evidenceUI := false
+	var originals *mcpconfig.OriginalsPolicy
 	if raw := os.Getenv("AGENTGATEWAY_CONFIG"); raw != "" {
 		var cfg mcpconfig.GatewayOperator
 		if err := mcpconfig.DecodeOperator([]byte(raw), &cfg); err != nil {
@@ -73,6 +74,7 @@ func run(ctx context.Context) error {
 		}
 		inferenceTools = cfg.Capsules.InferenceTools
 		evidenceUI = cfg.Capsules.EvidenceUI
+		originals = cfg.Capsules.Originals
 		for _, backend := range cfg.MCP.Backends {
 			backendRevisions[backend.Name] = backend.Revision
 		}
@@ -143,6 +145,9 @@ func run(ctx context.Context) error {
 	defer grpcListener.Close()
 	grpcServer := grpc.NewServer(grpc.MaxRecvMsgSize(8 << 20))
 	server := plugin.NewServer(store, producer)
+	if err := server.ConfigureOriginals(logID, originals); err != nil {
+		return err
+	}
 	if inferenceTools {
 		server.EnableInferenceTools()
 		extproc.RegisterExternalProcessorServer(grpcServer, plugin.NewInferenceProcessor(server, logID))
@@ -166,6 +171,20 @@ func run(ctx context.Context) error {
 	authServer := &http.Server{Addr: authAddr, Handler: mux, ReadHeaderTimeout: 5 * time.Second}
 	child, cancel := context.WithCancel(ctx)
 	defer cancel()
+	go func() {
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		for {
+			if err := store.PurgeExpiredOriginals(child); err != nil && child.Err() == nil {
+				log.Print("expired tool evidence cleanup failed")
+			}
+			select {
+			case <-child.Done():
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
 	errorsCh := make(chan error, 3)
 	go func() { errorsCh <- grpcServer.Serve(grpcListener) }()
 	go func() { errorsCh <- authServer.ListenAndServe() }()

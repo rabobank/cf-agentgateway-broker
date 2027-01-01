@@ -1,6 +1,7 @@
 package postgres_test
 
 import (
+	"bytes"
 	"cf-agentgateway-capsule/plugin"
 	"cf-agentgateway-capsule/postgres"
 	mcpconfig "cf-mcp-config"
@@ -11,6 +12,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"filippo.io/age"
 	"fmt"
 	"github.com/action-state-group/capsule-emit/go/artifact"
 	artifactpg "github.com/action-state-group/capsule-emit/go/artifact/postgres"
@@ -22,6 +24,7 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	"google.golang.org/protobuf/types/known/structpb"
+	"io"
 	"net"
 	"net/http/httptest"
 	"os"
@@ -104,6 +107,54 @@ var _ = Describe("Durable ledger", func() {
 		}
 		Expect(small.Ping(ctx)).To(Succeed())
 		Expect(small.Stat().AcquiredConns()).To(BeZero())
+	})
+	It("keeps only the approved encrypted result and expires it independently of the signed record", func(ctx SpecContext) {
+		custodian, err := age.GenerateX25519Identity()
+		Expect(err).NotTo(HaveOccurred())
+		producer, err := plugin.NewProducer(key)
+		Expect(err).NotTo(HaveOccurred())
+		server := plugin.NewServer(store, producer)
+		Expect(server.ConfigureOriginals(logID, &mcpconfig.OriginalsPolicy{Recipient: custodian.Recipient().String(), RetentionDays: 7, Scopes: []mcpconfig.OriginalScope{{Instance: "one", Tool: "echo", Results: true}}})).To(Succeed())
+		for _, instance := range []string{"one", "other"} {
+			plan := plugin.Capsule{ID: instance, Identity: plugin.Identity{Installation: logID, Instance: instance, Space: "lab"}, Tool: "echo", Backends: []string{"target"}, Phase: "planned", ObservedAt: time.Now().UTC()}
+			sealed, err := producer.Seal(plan, json.RawMessage(`{"name":"echo"}`))
+			Expect(err).NotTo(HaveOccurred())
+			plan.ID, plan.Bytes, plan.Envelope = sealed.CapsuleID, sealed.Payload, sealed.Envelope
+			Expect(store.Save(ctx, plan)).To(Succeed())
+			meta, _ := structpb.NewStruct(map[string]any{"capsule_plan": plan.ID})
+			_, err = server.CheckResponse(ctx, &api.McpResponse{Method: "tools/call", ServiceNames: plan.Backends, MetadataContext: meta, McpResponse: []byte(`{"content":[{"type":"text","text":"private fixture"}],"_meta":{"extra":"excluded"}}`)})
+			Expect(err).NotTo(HaveOccurred())
+		}
+		var id string
+		var ciphertext []byte
+		var count int
+		Expect(pool.QueryRow(ctx, `SELECT capsule_id,ciphertext,count(*) OVER() FROM agw_capsule_originals WHERE log_id=$1`, logID).Scan(&id, &ciphertext, &count)).To(Succeed())
+		Expect(count).To(Equal(1))
+		replica, err := postgres.Open(ctx, pool, logID, []ed25519.PublicKey{pub})
+		Expect(err).NotTo(HaveOccurred())
+		DeferCleanup(replica.Close)
+		record, err := replica.Get(ctx, id)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(record.Identity.Instance).To(Equal("one"))
+		Expect(record.EncryptedOriginal).To(BeEmpty())
+		Expect(record.Retention.CiphertextDigest).To(Equal(plugin.OriginalDigest(ciphertext)))
+		Expect(string(record.Bytes)).NotTo(ContainSubstring("private fixture"))
+		Expect(string(ciphertext)).NotTo(ContainSubstring("private fixture"))
+		reader, err := age.Decrypt(bytes.NewReader(ciphertext), custodian)
+		Expect(err).NotTo(HaveOccurred())
+		data, err := io.ReadAll(reader)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(data)).To(ContainSubstring("private fixture"))
+		Expect(string(data)).NotTo(ContainSubstring("excluded"))
+		Expect(replica.PurgeExpiredOriginals(ctx)).To(Succeed())
+		updated, err := pool.Exec(ctx, `UPDATE agw_capsule_originals SET expires_at=now() WHERE log_id=$1`, logID)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(updated.RowsAffected()).To(Equal(int64(1)))
+		Expect(replica.PurgeExpiredOriginals(ctx)).To(Succeed())
+		Expect(pool.QueryRow(ctx, `SELECT count(*) FROM agw_capsule_originals WHERE log_id=$1`, logID).Scan(&count)).To(Succeed())
+		Expect(count).To(BeZero())
+		_, err = store.Get(ctx, id)
+		Expect(err).NotTo(HaveOccurred())
 	})
 	It("atomically stores a signed capsule and its CLL identity", func() {
 		producer, err := plugin.NewProducer(key)

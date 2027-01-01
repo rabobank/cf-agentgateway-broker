@@ -4,6 +4,7 @@ go 1.27.0
 
 require (
 	cf-mcp-config v0.0.0
+	filippo.io/age v1.4.0
 	github.com/action-state-group/capsule-emit/go v0.5.0
 	github.com/action-state-group/checkpointed-local-log/go v0.3.0
 	github.com/agentgateway/agentgateway/api v0.0.0
@@ -18,6 +19,7 @@ require (
 )
 
 require (
+	filippo.io/hpke v0.4.0 // indirect
 	github.com/Masterminds/semver/v3 v3.5.0 // indirect
 	github.com/action-state-group/agent-action-capsule/go v0.21.0 // indirect
 	github.com/cncf/xds/go v0.0.0-20260202195803-dba9d589def2 // indirect
@@ -36,6 +38,7 @@ require (
 	github.com/stretchr/testify v1.12.1 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
+	golang.org/x/crypto v0.57.0 // indirect
 	golang.org/x/mod v0.41.0 // indirect
 	golang.org/x/net v0.59.0 // indirect
 	golang.org/x/sync v0.23.0 // indirect

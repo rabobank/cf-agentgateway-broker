@@ -38,8 +38,9 @@ capsule ID. The signature covers this statement, not inclusion in a log or
 the completeness of the original record. The original signed HTML download
 and the page snapshot do not apply these redactions.
 
-The deployment retains no original argument values, prompts, completions or
-tool results for recovery. Digests are not ciphertext. The extract is not an
+By default the deployment retains no original argument values, prompts,
+completions or tool results for recovery. See [encrypted tool retention](../docs/eu-ai-act-evidence.md)
+for the optional gateway-only `capsules.originals` policy. Digests are not ciphertext. The extract is not an
 AAC selective-disclosure presentation: the original records were not sealed
 with per-field disclosures and salts. See the [AAC selective-disclosure draft](https://datatracker.ietf.org/doc/draft-mih-scitt-agent-action-capsule-sel-disc/).
 

@@ -80,12 +80,27 @@ type GatewayOperator struct {
 	Capsules CapsuleOperator `json:"capsules"`
 }
 type CapsuleOperator struct {
-	LogID          string `json:"log_id"`
-	SigningSeed    string `json:"signing_seed"`
-	InferenceTools bool   `json:"inference_tools,omitempty"`
-	EvidenceUI     bool   `json:"evidence_ui,omitempty"`
+	Originals      *OriginalsPolicy `json:"originals,omitempty"`
+	LogID          string           `json:"log_id"`
+	SigningSeed    string           `json:"signing_seed"`
+	InferenceTools bool             `json:"inference_tools,omitempty"`
+	EvidenceUI     bool             `json:"evidence_ui,omitempty"`
 	Witness        struct {
 		URL       string `json:"url"`
 		PublicKey string `json:"public_key"`
 	} `json:"witness"`
+}
+
+// OriginalsPolicy is an explicit, installation-local retention allowlist.
+type OriginalsPolicy struct {
+	Recipient     string          `json:"age_recipient"`
+	RetentionDays int             `json:"retention_days"`
+	Scopes        []OriginalScope `json:"scopes"`
+}
+
+type OriginalScope struct {
+	Instance  string `json:"service_instance_id"`
+	Tool      string `json:"tool"`
+	Arguments bool   `json:"arguments"`
+	Results   bool   `json:"results"`
 }

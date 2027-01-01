@@ -102,6 +102,11 @@ CREATE TABLE IF NOT EXISTS agw_capsules (
  installation text NOT NULL, instance_id text NOT NULL, observed_at timestamptz NOT NULL,
  parent_id text, record jsonb NOT NULL, checksum text NOT NULL,
  PRIMARY KEY(log_id,capsule_id));
+CREATE TABLE IF NOT EXISTS agw_capsule_originals (
+ log_id text NOT NULL, capsule_id text NOT NULL, expires_at timestamptz NOT NULL,
+ ciphertext bytea NOT NULL, PRIMARY KEY(log_id,capsule_id),
+ FOREIGN KEY(log_id,capsule_id) REFERENCES agw_capsules(log_id,capsule_id));
+CREATE INDEX IF NOT EXISTS agw_capsule_originals_expiry ON agw_capsule_originals(log_id,expires_at);
 CREATE UNIQUE INDEX IF NOT EXISTS agw_capsules_one_outcome ON agw_capsules(log_id,parent_id) WHERE parent_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS agw_capsules_instance_time ON agw_capsules(installation,instance_id,observed_at,capsule_id);`)
 	if err != nil {
@@ -137,6 +142,13 @@ func (s *Store) Save(ctx context.Context, c plugin.Capsule) error {
 	if err := validateMetadata(c); err != nil {
 		return err
 	}
+	if c.Retention != nil {
+		if c.Identity.Installation != s.logID || len(c.EncryptedOriginal) == 0 || plugin.OriginalDigest(c.EncryptedOriginal) != c.Retention.CiphertextDigest {
+			return artifact.ErrInvalid
+		}
+	} else if len(c.EncryptedOriginal) > 0 {
+		return artifact.ErrInvalid
+	}
 	return s.save(ctx, c)
 }
 
@@ -154,7 +166,8 @@ func validateMetadata(c plugin.Capsule) error {
 		Chain struct {
 			Parent string `json:"parent_capsule_id"`
 		} `json:"chain"`
-		Timestamp time.Time `json:"timestamp"`
+		Timestamp time.Time                 `json:"timestamp"`
+		Retention *plugin.OriginalRetention `json:"gateway_original_v1"`
 	}
 	if err := json.Unmarshal(c.Bytes, &payload); err != nil {
 		return err
@@ -167,7 +180,7 @@ func validateMetadata(c plugin.Capsule) error {
 	if payload.Chain.Parent != c.Parent || !payload.Timestamp.Equal(c.ObservedAt.Truncate(time.Microsecond)) {
 		return artifact.ErrInvalid
 	}
-	if !reflect.DeepEqual(payload.Gateway.Inference, c.Inference) || !reflect.DeepEqual(payload.Gateway.Proposal, c.Proposal) {
+	if !reflect.DeepEqual(payload.Retention, c.Retention) || !reflect.DeepEqual(payload.Gateway.Inference, c.Inference) || !reflect.DeepEqual(payload.Gateway.Proposal, c.Proposal) {
 		return artifact.ErrInvalid
 	}
 	return nil
@@ -228,7 +241,19 @@ VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(log_id,capsule_id) DO NOTHING`, s.lo
 	if existing != checksum {
 		return artifact.ErrConflict
 	}
+	if c.Retention != nil {
+		_, err = tx.ExecContext(ctx, `INSERT INTO agw_capsule_originals(log_id,capsule_id,expires_at,ciphertext) VALUES($1,$2,$3,$4)`, s.logID, c.ID, c.Retention.ExpiresAt, c.EncryptedOriginal)
+		if err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
+}
+
+// PurgeExpiredOriginals runs even if the operator later disables capture.
+func (s *Store) PurgeExpiredOriginals(ctx context.Context) error {
+	_, err := s.pool.Exec(ctx, `DELETE FROM agw_capsule_originals WHERE log_id=$1 AND expires_at<=now()`, s.logID)
+	return err
 }
 
 func (s *Store) Get(ctx context.Context, id string) (plugin.Capsule, error) {

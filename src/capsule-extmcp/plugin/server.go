@@ -23,6 +23,7 @@ type Server struct {
 	repo           Repository
 	producer       Producer
 	inferenceTools bool
+	originals      *originalPolicy
 }
 
 func NewServer(repo Repository, producer Producer) *Server {
@@ -129,9 +130,14 @@ func (s *Server) CheckResponse(ctx context.Context, req *api.McpResponse) (*api.
 }
 
 func (s *Server) persist(ctx context.Context, record *Capsule, body json.RawMessage) error {
+	if s.originals != nil && record.Inference == nil {
+		if err := s.originals.captureMCP(record, body); err != nil {
+			return status.Error(codes.Internal, "tool evidence encryption failed")
+		}
+	}
 	sealed, err := s.producer.Seal(*record, body)
 	if err != nil {
-		log.Printf("capsule creation failed: %v", err)
+		log.Print("capsule creation failed")
 		return status.Error(codes.Internal, "capsule creation failed")
 	}
 	record.ID, record.Bytes, record.Envelope = sealed.CapsuleID, sealed.Payload, sealed.Envelope

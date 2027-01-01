@@ -23,22 +23,24 @@ type EvidencePage struct {
 }
 
 type EvidenceItem struct {
-	ID           string         `json:"id"`
-	ObservedAt   time.Time      `json:"observed_at"`
-	Phase        string         `json:"phase"`
-	Tool         string         `json:"tool,omitempty"`
-	Parent       string         `json:"parent,omitempty"`
-	Model        string         `json:"model,omitempty"`
-	CallsTotal   int            `json:"calls_total,omitempty"`
-	Calls        []EvidenceCall `json:"calls,omitempty"`
-	Proposal     string         `json:"proposal,omitempty"`
-	CallID       string         `json:"call_id,omitempty"`
-	Match        string         `json:"match,omitempty"`
-	Backends     []string       `json:"backends,omitempty"`
-	Binding      string         `json:"binding,omitempty"`
-	AuthMethod   string         `json:"auth_method,omitempty"`
-	InputDigest  string         `json:"input_digest,omitempty"`
-	OutputDigest string         `json:"output_digest,omitempty"`
+	OriginalKind   string         `json:"original_kind,omitempty"`
+	OriginalExpiry *time.Time     `json:"original_expiry,omitempty"`
+	ID             string         `json:"id"`
+	ObservedAt     time.Time      `json:"observed_at"`
+	Phase          string         `json:"phase"`
+	Tool           string         `json:"tool,omitempty"`
+	Parent         string         `json:"parent,omitempty"`
+	Model          string         `json:"model,omitempty"`
+	CallsTotal     int            `json:"calls_total,omitempty"`
+	Calls          []EvidenceCall `json:"calls,omitempty"`
+	Proposal       string         `json:"proposal,omitempty"`
+	CallID         string         `json:"call_id,omitempty"`
+	Match          string         `json:"match,omitempty"`
+	Backends       []string       `json:"backends,omitempty"`
+	Binding        string         `json:"binding,omitempty"`
+	AuthMethod     string         `json:"auth_method,omitempty"`
+	InputDigest    string         `json:"input_digest,omitempty"`
+	OutputDigest   string         `json:"output_digest,omitempty"`
 }
 
 type EvidenceCall struct {
